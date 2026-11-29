@@ -330,7 +330,9 @@ function getPosition() {
 }
 
 const errText = r => ({
-  too_far: `อยู่ห่างคลินิก ${r.dist} เมตร ต้องอยู่ที่คลินิกจึงจะลงเวลาได้`,
+  too_far: r.homeDist != null ? `อยู่ห่างคลินิก ${r.dist} เมตร ห่างบ้านหมอ ${r.homeDist} เมตร ต้องอยู่ที่คลินิกหรือบ้านหมอจึงจะลงเวลาได้` : `อยู่ห่างคลินิก ${r.dist} เมตร ต้องอยู่ที่คลินิกจึงจะลงเวลาได้`,
+  dup_home: 'วันนั้นส่งคำขอเข้าบ้านหมอแล้ว',
+  home_inaccurate: 'ตำแหน่งยังไม่แม่นพอ ลองออกไปใกล้หน้าต่างแล้วกดใหม่',
   already_in: 'ลงเวลาเข้างานวันนี้ไปแล้ว',
   not_in: 'ยังไม่ได้ลงเวลาเข้างานวันนี้',
   already_out: 'ลงเวลาออกงานวันนี้ไปแล้ว',
@@ -377,10 +379,11 @@ async function viewTeam() {
     <div id="m"></div>
     ${offBox}
     <div class="card">
-      <div class="s" style="margin-bottom:8px">เข้างาน ${esc(s.start)} (ผ่อนผัน ${esc(s.grace)} นาที) · เลิกงาน ${esc(s.end)} · ต้องอยู่ในรัศมี ${esc(s.radius)} เมตรจากคลินิก</div>
+      <div class="s" style="margin-bottom:8px">เข้างาน ${esc(s.start)} (ผ่อนผัน ${esc(s.grace)} นาที) · เลิกงาน ${esc(s.end)} · ต้องอยู่ในรัศมี ${esc(s.radius)} เมตรจากคลินิก${t.homeSet ? 'หรือบ้านหมอ' : ''}</div>
       ${clock}
       <div id="lateBox" hidden><label for="lateReason">มาสาย กรุณาแจ้งสาเหตุ</label><input id="lateReason"><button class="btn" id="cinLate" style="width:100%;margin-top:8px">ยืนยันลงเวลาเข้างาน</button></div>
     </div>
+    ${me.role === 'owner' ? `<div class="card"><div class="t">ตำแหน่งบ้านหมอ</div><div class="s" style="margin:4px 0 8px">${t.homeSet ? 'ตั้งแล้ว ผู้ช่วยลงเวลาที่บ้านหมอได้' : 'ยังไม่ได้ตั้ง ผู้ช่วยยังลงเวลาที่บ้านหมอไม่ได้'} · กดปุ่มตอนอยู่ที่บ้านเท่านั้น</div><button class="btn ghost" id="setHome" type="button" style="width:100%">ใช้ตำแหน่งตอนนี้เป็นบ้านหมอ</button></div>` : ''}
     ${me.role === 'owner' ? `<div class="card" id="teamBox"><div class="t">ทีมและหน้าที่</div><div class="s">กำลังโหลด…</div></div>
     <div class="t">คำขอรออนุมัติ</div><div class="list" id="pend">${pendRows}</div>
     <div class="card">
@@ -393,7 +396,7 @@ async function viewTeam() {
       <div class="t">ขอโอที / ขอลา</div>
       <form id="rq">
         <label for="rqType">ประเภท</label>
-        <select id="rqType"><option value="โอที">โอที</option><option value="ทำงานวันหยุด">ทำงานวันหยุด</option><option value="ลาป่วย">ลาป่วย</option><option value="ลากิจ">ลากิจ</option><option value="ลาพักร้อน">ลาพักร้อน</option></select>
+        <select id="rqType"><option value="โอที">โอที</option><option value="เข้าบ้านหมอ">เข้าบ้านหมอ</option><option value="ทำงานวันหยุด">ทำงานวันหยุด</option><option value="ลาป่วย">ลาป่วย</option><option value="ลากิจ">ลากิจ</option><option value="ลาพักร้อน">ลาพักร้อน</option></select>
         <label for="rqDate">วันที่</label><input id="rqDate" type="date" value="${today}" required>
         <div id="otBox"><div style="display:flex;gap:8px"><div class="grow"><label for="rqStart">เริ่ม</label><input id="rqStart" type="time" value="08:00"></div><div class="grow"><label for="rqEnd">ถึง</label><input id="rqEnd" type="time" value="${esc(s.start)}"></div></div></div>
         <div id="holBox" hidden><label for="rqPlace">ทำที่ไหน</label><select id="rqPlace"><option value="คลินิก">ที่คลินิก</option><option value="บ้านหมอ">ที่บ้านหมอ</option></select></div>
@@ -407,6 +410,17 @@ async function viewTeam() {
 
   const msg = (text, ok) => { document.getElementById('m').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${esc(text)}</div>`; window.scrollTo(0, 0); };
   if (me.role === 'owner') loadTeamBox();
+  const setHome = document.getElementById('setHome');
+  if (setHome) setHome.onclick = async () => {
+    if (!confirm('ตอนนี้อยู่ที่บ้านหมอใช่ไหม ตำแหน่งนี้จะใช้ตรวจการลงเวลา')) return;
+    setHome.disabled = true;
+    try {
+      const r = await api('setHomePlace', await getPosition());
+      if (r.ok) return viewTeam().then(() => msg('บันทึกตำแหน่งบ้านหมอแล้ว', true));
+      msg(errText(r));
+    } catch (e) { msg(e.message); }
+    setHome.disabled = false;
+  };
 
   const doClock = async (action, btn, reason) => {
     btn.disabled = true; const old = btn.textContent; btn.textContent = 'กำลังหาตำแหน่ง…';
@@ -414,7 +428,7 @@ async function viewTeam() {
       const pos = await getPosition();
       btn.textContent = 'กำลังบันทึก…';
       const r = await api(action, {...pos, reason});
-      if (r.ok) return viewTeam().then(() => msg((action === 'clockIn' ? 'ลงเวลาเข้างาน ' : 'ลงเวลาออกงาน ') + r.time + (r.lateMin ? ` (สาย ${r.lateMin} นาที)` : '') + (r.dayOff ? ' · วันนี้เป็นวันหยุด อย่าลืมส่งคำขอทำงานวันหยุด' : ''), true));
+      if (r.ok) return viewTeam().then(() => msg((action === 'clockIn' ? 'ลงเวลาเข้างาน ' : 'ลงเวลาออกงาน ') + r.time + (r.lateMin ? ` (สาย ${r.lateMin} นาที)` : '') + (r.at === 'บ้านหมอ' ? ' · ที่บ้านหมอ' : '') + (r.homeRequest ? (r.homeRequest.failed ? ' · ส่งคำขออัตโนมัติไม่สำเร็จ กรุณาส่ง “เข้าบ้านหมอ” เอง' : ' · ได้ค่าเข้าบ้านหมอ ' + r.homeRequest.amount + ' บาท') : '') + (r.dayOff && r.at !== 'บ้านหมอ' ? ' · วันนี้เป็นวันหยุด อย่าลืมส่งคำขอทำงานวันหยุด' : ''), true));
       if (r.error === 'need_reason') { document.getElementById('lateBox').hidden = false; btn.hidden = true; document.getElementById('lateReason').focus(); msg(`ตอนนี้สาย ${r.lateMin} นาที กรุณาแจ้งสาเหตุ`); return; }
       msg(errText(r));
     } catch (e) { msg(e.message); }
@@ -431,8 +445,9 @@ async function viewTeam() {
     document.getElementById('otBox').hidden = t !== 'โอที';
     document.getElementById('holBox').hidden = t !== 'ทำงานวันหยุด' && t !== 'โอที';
     document.getElementById('leaveBox').hidden = !t.startsWith('ลา');
-    document.getElementById('rqReason').placeholder = t === 'โอที' ? 'เช่น มาเตรียมเคสก่อนเวลา' : t === 'ทำงานวันหยุด' ? 'เช่น ช่วยเก็บงานแล็บ' : 'เช่น ไม่สบาย มีใบรับรองแพทย์';
+    document.getElementById('rqReason').placeholder = t === 'เข้าบ้านหมอ' ? 'เช่น เข้าไปจัดของที่บ้านหมอ' : t === 'โอที' ? 'เช่น มาเตรียมเคสก่อนเวลา' : t === 'ทำงานวันหยุด' ? 'เช่น ช่วยเก็บงานแล็บ' : 'เช่น ไม่สบาย มีใบรับรองแพทย์';
   };
+  typeSel.onchange();
   const goHol = document.getElementById('goHol');
   if (goHol) goHol.onclick = () => {
     typeSel.value = 'ทำงานวันหยุด'; typeSel.onchange();
