@@ -1226,7 +1226,7 @@ async function viewChecklist(note) {
       ${x.who && !x.mine ? `<div class="s">ผู้รับผิดชอบ: ${esc(x.who)}</div>` : ''}</div>
       <button class="btn ghost small" data-go="${esc(x.tab)}">${esc(names[x.tab] || 'เปิด')}</button>
       <div class="labact" style="width:100%;margin-top:4px">${(x.actions || []).map(a => ({discard: '<button class="btn small" data-ca="discard">ทิ้งแล้ว</button>', ack: '<button class="btn ghost small" data-ca="ack">รับทราบ</button>', return: '<button class="btn ghost small" data-ca="return">ส่งคืน/ให้บริษัทเปลี่ยน</button>', editExp: '<button class="btn ghost small" data-ca="editExp">วันหมดอายุผิด</button>', approve: '<button class="btn small" data-ca="approve">อนุมัติ</button>', reject: '<button class="btn ghost small" data-ca="reject">ไม่อนุมัติ</button>', lineOk: '<button class="btn small" data-ca="lineOk">ใช่ ผูก LINE</button>', lineNo: '<button class="btn ghost small" data-ca="lineNo">ไม่ใช่</button>'}[a] || '')).join('')}
-        ${(x.actions || []).includes('approve') ? '' : '<button class="btn ghost small" data-ca="snooze" data-days="3">เลื่อน 3 วัน</button><button class="btn ghost small" data-ca="snooze" data-days="7">เลื่อน 7 วัน</button>'}</div></div>`;
+        ${(x.actions || []).includes('approve') || x.every ? '' : '<button class="btn ghost small" data-ca="snooze" data-days="3">เลื่อน 3 วัน</button><button class="btn ghost small" data-ca="snooze" data-days="7">เลื่อน 7 วัน</button>'}</div></div>`;
   const grouped = list => { const out = [], seen = {};
     list.forEach(x => { if (!x.group) return out.push(row(x)); if (seen[x.group]) return; seen[x.group] = 1;
       const g = list.filter(y => y.group === x.group);
@@ -1235,7 +1235,7 @@ async function viewChecklist(note) {
   const mineU = it.filter(x => x.mine && x.urgent), mineN = it.filter(x => x.mine && !x.urgent), others = it.filter(x => !x.mine);
   app.innerHTML = `<div id="m">${note ? `<div class="msg ok">${esc(note)}</div>` : ''}</div>
     <div class="card"><div class="t">${mineU.length ? `🔴 ต้องทำวันนี้ ${mineU.length} เรื่อง` : '✅ วันนี้ไม่มีเรื่องด่วนของฉัน'}</div>
-      <div class="s">${r.dayOff ? 'วันนี้ ' + esc(r.dayOff) + ' · ' : ''}เรื่องด่วนส่ง LINE ตอน 08:00 และ 17:30 · เรื่องไม่ด่วนส่งเช้าวันจันทร์</div></div>
+      <div class="s">${r.dayOff ? 'วันนี้ ' + esc(r.dayOff) + ' · ' : ''}เรื่องด่วนส่ง LINE ตอน 08:00 และ 17:30 · เรื่องไม่ด่วนส่งเช้าวันจันทร์ · ของหมดอายุเตือนทุก 3 เดือน</div></div>
     <div class="list">${mineU.map(row).join('') || '<div class="row s">เรียบร้อยดี</div>'}</div>
     ${mineN.length ? `<details class="card"><summary class="t" style="cursor:pointer">รอจัดการ ไม่ด่วน (${mineN.length})</summary>${grouped(mineN)}</details>` : ''}
     ${others.length ? `<details class="card"><summary class="t" style="cursor:pointer">เรื่องของคนอื่นในทีม (${others.length})</summary>${grouped(others)}</details>` : ''}
