@@ -372,7 +372,7 @@ async function viewTeam() {
     : '<div class="row s">ไม่มีคำขอรออนุมัติ</div>') : '';
 
   let offBox = '';
-  if (t.dayOff && rec && !t.hasHolidayReq) offBox = `<div class="msg err">วันนี้${esc(t.dayOff)} ลงเวลาไว้แล้ว อย่าลืมส่งคำขอ "ทำงานวันหยุด" ให้หมออนุมัติ <button class="btn small" id="goHol" type="button" style="margin-top:8px;width:100%">ส่งคำขอทำงานวันหยุดของวันนี้</button></div>`;
+  if (t.dayOff && rec && !t.hasHolidayReq) offBox = `<div class="msg err">วันนี้${esc(t.dayOff)} ลงเวลาไว้แล้ว อย่าลืมส่งคำขอ "ทำงานวันหยุด" <button class="btn small" id="goHol" type="button" style="margin-top:8px;width:100%">ส่งคำขอทำงานวันหยุดของวันนี้</button></div>`;
   else if (t.dayOff) offBox = `<div class="msg ok">วันนี้${esc(t.dayOff)} ลงเวลาได้ ไม่นับสาย${t.hasHolidayReq ? ' · ส่งคำขอทำงานวันหยุดแล้ว' : ''}</div>`;
 
   app.innerHTML = `
@@ -465,7 +465,7 @@ async function viewTeam() {
       if (confirm('วันที่เลือกไม่ใช่วันหยุดของคลินิก ยืนยันส่งเป็น "ทำงานวันหยุด" ใช่ไหม')) r = await send({confirmNotOff: true});
       else { b.disabled = false; return; }
     }
-    if (r.ok) return viewTeam().then(() => msg('ส่งคำขอแล้ว รอเจ้าของอนุมัติ', true));
+    if (r.ok) return viewTeam().then(() => msg(r.approved ? 'บันทึกแล้ว อนุมัติอัตโนมัติ' : 'ส่งคำขอแล้ว รอเจ้าของอนุมัติ', true));
     b.disabled = false; msg(errText(r));
   };
   function payload() {
