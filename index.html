@@ -2574,26 +2574,15 @@ async function viewDaily2(note) {
       ${b.wait ? `<button class="btn small" data-slip2="${esc(b.key)}">แนบสลิป</button>` : ''}
       <button class="btn ghost small" data-cancel2="${esc(b.items.map(x => x.id).join(','))}">ยกเลิก</button><div class="xBox" style="width:100%"></div></div>`).join('') || '<div class="row s">ยังไม่มีรายการ</div>'}</div>
     </details>
-    <details class="card"><summary class="t" style="cursor:pointer">+ ลงรายรับ คนไข้ที่ไม่มีนัด / ขายของ</summary>
-      <p class="s">คนไข้ที่มีชื่อในนัดด้านบน กดจากรายการนัดจะได้ไม่ลงซ้ำ · หาชื่อไม่เจอ ลงตรงนี้ได้เลย</p>
-      <form id="bf2">
-        <label for="dDn">DN (ถ้ามี)</label><input id="dDn" list="pts2" placeholder="เช่น 690176">
-        <datalist id="pts2">${r.patients.map(p => `<option value="${esc(p.dn)}">${esc(p.nick)}</option>`).join('')}</datalist>
-        <label for="dNick">ชื่อเล่นคนไข้</label><input id="dNick" required>
-        <div id="items">${itemRow(0)}</div>
-        <button type="button" class="btn ghost small" id="addItem" style="width:100%">+ เพิ่มรายการ (หมอคนอื่น / X-ray / ขายของ)</button>
-        <div class="t" id="dTotal" style="margin-top:10px">รวม 0 บาท</div>
-        <label>จ่ายด้วย</label><div class="cats"><button type="button" data-all="cash">สดทั้งหมด</button><button type="button" data-all="transfer">โอนทั้งหมด</button><button type="button" data-all="card">บัตรทั้งหมด</button></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 8px">
-          <div><label>เงินสด</label><input id="pCash" type="number" inputmode="decimal" min="0"></div>
-          <div><label>โอน</label><input id="pTr" type="number" inputmode="decimal" min="0"></div>
-          <div><label>บัตร</label><input id="pCard" type="number" inputmode="decimal" min="0"></div></div>
-        <div class="s" id="pCheck"></div>
-        <div id="slipBox2" hidden><label for="dSlip">สลิปโอน (1 ใบใช้ได้ทั้งบิล)</label><input id="dSlip" type="file" accept="image/*">
-          <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="dLater" type="checkbox" style="width:auto;height:auto"> แนบสลิปทีหลัง</label></div>
-        <label for="dNote">หมายเหตุ</label><input id="dNote">
-        <button class="btn" type="submit" style="width:100%;margin-top:10px">บันทึก</button>
-      </form></details>
+    <!-- v99 ใบสรุปยอดวันนี้: กรอกครบทุกเคสก่อน แล้วกดบันทึกทั้งหมดครั้งเดียว (หมอสั่ง 7 ธ.ค.) -->
+    <div class="card" id="sheet"><div class="t">📝 ใบสรุปยอดวันนี้</div>
+      <p class="s">ระบบใส่คนไข้ที่มีนัดวันนี้ พร้อมหมอและงานตามนัดให้แล้ว · เช็ก แก้ ใส่ยอดและวิธีจ่าย คนไม่ครบกด "+ เพิ่มคนไข้" แล้วกด "บันทึกทั้งหมด" ครั้งเดียว (ระบบตรวจทุกคนก่อน) · คนที่ยังไม่ใส่ยอดจะค้างไว้ในใบ · ปิด LINE แล้วเปิดใหม่ข้อมูลยังอยู่ (ยกเว้นรูปสลิป)</p>
+      <datalist id="pts2">${r.patients.map(p => `<option value="${esc(p.dn)}">${esc(p.nick)}</option>`).join('')}</datalist>
+      <div id="pts"></div>
+      <button type="button" class="btn ghost small" id="addPt" style="width:100%">+ เพิ่มคนไข้</button>
+      <div class="t" id="sheetTot" style="margin-top:12px"></div><div class="s" id="sheetPay"></div>
+      <button class="btn" type="button" id="saveAll" style="width:100%;margin-top:10px">บันทึกทั้งหมด</button>
+    </div>
     <div class="card"><div class="t">ปิดยอดสิ้นวัน</div>
       ${r.closeInfo ? `<p class="s">ปิดยอดแล้ว เงินสด ${baht(r.closeInfo.cash)}${r.closeInfo.received ? ' · หมอรับแล้ว' : ' · รอหมอรับ'} (ปิดซ้ำได้ถ้านับใหม่)</p>` : '<p class="s">นับเงินสดทั้งหมดแล้วส่งหมอ · ถ้ามีรูดบัตร แนบสลิปปิดยอดบัตร (Settlement)</p>'}
       <form id="cl2"><label for="clAmt2">เงินสดที่นับได้ (ระบบ ${baht(sum.cash)})</label><input id="clAmt2" type="number" inputmode="decimal" required>
@@ -2607,47 +2596,151 @@ async function viewDaily2(note) {
     const came = (ad.list || []).filter(a => ['มาแล้ว', 'เสร็จ'].includes(a.status)).map(a => Object.assign(a, { paid: !!a.payStatus || paidKey.has('D' + a.dn) || (!a.dn && paidKey.has('N' + a.nick)) }));
     const todo = came.filter(a => !a.paid), wait = (ad.list || []).filter(a => a.status === 'นัดแล้ว');
     // v67 นัดที่ยังไม่ได้กด "มาแล้ว" ก็ลงเงินได้จากตรงนี้เลย (หน้าการมาของคนไข้จะบันทึกว่ามาแล้วให้ด้วย)
-    const rowA = (a, lbl) => `<div class="row"><div class="grow"><div class="t">${esc(a.start)} · ${esc(a.dn ? a.dn + ' ' : '')}${esc(a.nick)}</div><div class="s">${esc(a.work)} · ${esc(a.doctor)}</div></div><button type="button" class="btn small" data-dvisit="${esc(a.id)}">${lbl}</button></div>`;
+    const rowA = (a, lbl) => `<div class="row"><div class="grow"><div class="t">${esc(a.start)} · ${esc(a.dn ? a.dn + ' ' : '')}${esc(a.nick)}</div><div class="s">${esc(a.work)} · ${esc(a.doctor)}</div></div><button type="button" class="btn small" data-dsheet="${esc(a.id)}">+ ใบสรุป</button><button type="button" class="btn ghost small" data-dvisit="${esc(a.id)}">${lbl}</button></div>`;
     box.innerHTML = `<div class="card"><div class="t">คนไข้มีนัดวันนี้ ยังไม่ลงเงิน (${todo.length + wait.length})</div>
       ${todo.map(a => rowA(a, 'ลงเงิน')).join('')}${wait.map(a => rowA(a, 'มาแล้ว · ลงเงิน')).join('')}
       ${todo.length + wait.length ? '' : '<div class="s">✓ คนไข้ที่มีนัดลงเงินครบ</div>'}
-      <div class="s" style="margin-top:6px">ลงเงินแล้ว ${came.length - todo.length} คน · ไม่มีชื่อในนัด ลงที่ "+ ลงรายรับ" ด้านล่าง</div></div>`;
+      <div class="s" style="margin-top:6px">ลงเงินแล้ว ${came.length - todo.length} คน · กด "+ ใบสรุป" เพื่อใส่ในใบสรุปด้านล่าง แล้วบันทึกทีเดียว · ไม่มีชื่อในนัด กด "+ เพิ่มคนไข้" ในใบสรุป</div></div>`;
     box.querySelectorAll('[data-dvisit]').forEach(b => b.onclick = () => { smaDock('appt'); viewVisit(b.dataset.dvisit); });
+    // v99 ใส่คนไข้ที่มีนัดวันนี้ (มาแล้ว/นัดแล้ว ยังไม่ลงเงิน) ลงใบสรุปให้เลย พร้อมหมอและงานตามนัด · เคาน์เตอร์เช็ก แก้ แล้วใส่ยอด · คนที่ลบออกแล้วไม่ใส่ซ้ำ
+    if (window.__smaSheetFill) window.__smaSheetFill(todo.concat(wait));
+    box.querySelectorAll('[data-dsheet]').forEach(b => b.onclick = () => { const a = (ad.list || []).find(x => String(x.id) === b.dataset.dsheet); if (a && window.__smaSheetAdd) window.__smaSheetAdd(a); });
   });
-  const items = document.getElementById('items');
-  const totalOf = () => [...items.querySelectorAll('.iAmt')].reduce((n, i) => n + num2(i.value), 0);
-  const upd = () => {
-    const t = totalOf(), p = num2(pCash.value) + num2(pTr.value) + num2(pCard.value);
-    dTotal.textContent = 'รวม ' + baht(t) + ' บาท';
-    pCheck.textContent = p && Math.abs(p - t) > 0.01 ? 'ยอดจ่าย ' + baht(p) + ' ยังไม่เท่ายอดรวม (ต่าง ' + baht(t - p) + ')' : '';
-    pCheck.className = 's ' + (pCheck.textContent ? 'bad' : '');
-    slipBox2.hidden = !(num2(pTr.value) > 0);
+  // ---------- v99 ใบสรุปยอดหลายคน · บันทึกครั้งเดียว ----------
+  const DKEY = 'sma_daily_draft_' + todayISO();
+  const pts = document.getElementById('pts');
+  const ptCard = () => `<div class="card" data-pt style="padding:12px;margin:10px 0;border-width:2px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="t pNo"></div><button type="button" class="btn ghost small pDel">ลบคนนี้</button></div>
+      <div class="s bad pErr"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px"><div><label>DN (ถ้ามี)</label><input class="pDn" list="pts2" placeholder="เช่น 690176"></div><div><label>ชื่อเล่นคนไข้</label><input class="pNick"></div></div>
+      <div class="pItems">${itemRow(0)}</div>
+      <button type="button" class="btn ghost small pAddItem" style="width:100%">+ เพิ่มรายการ (หมอคนอื่น / X-ray / ขายของ)</button>
+      <div class="t pTotal" style="margin-top:10px">รวม 0 บาท</div>
+      <label>จ่ายด้วย</label><div class="cats"><button type="button" data-all="cash">สดทั้งหมด</button><button type="button" data-all="transfer">โอนทั้งหมด</button><button type="button" data-all="card">บัตรทั้งหมด</button></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 8px">
+        <div><label>เงินสด</label><input class="pCash" type="number" inputmode="decimal" min="0"></div>
+        <div><label>โอน</label><input class="pTr" type="number" inputmode="decimal" min="0"></div>
+        <div><label>บัตร</label><input class="pCard" type="number" inputmode="decimal" min="0"></div></div>
+      <div class="s pCheck"></div>
+      <div class="pSlipBox" hidden><label>สลิปโอน (1 ใบใช้ได้ทั้งคน)</label><input class="pSlip" type="file" accept="image/*">
+        <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input class="pLater" type="checkbox" style="width:auto;height:auto"> แนบสลิปทีหลัง</label></div>
+      <label>หมายเหตุ</label><input class="pNote"></div>`;
+  const q = (el, c) => el.querySelector(c);
+  const ptItems = el => [...el.querySelectorAll('[data-item]')].map(it => ({ doctor: q(it, '.iDoc').value, type: q(it, '.iType').value, treat: q(it, '.iTreat').value.trim(), amount: q(it, '.iAmt').value }));
+  const ptTotal = el => ptItems(el).reduce((n, i) => n + num2(i.amount), 0);
+  const ptRead = el => ({ dn: q(el, '.pDn').value.trim(), nick: q(el, '.pNick').value.trim(), items: ptItems(el), cash: q(el, '.pCash').value, transfer: q(el, '.pTr').value, card: q(el, '.pCard').value, later: q(el, '.pLater').checked, note: q(el, '.pNote').value });
+  const ptUntouched = d => !d.note && !num2(d.cash) && !num2(d.transfer) && !num2(d.card) && d.items.every(i => !num2(i.amount));   // ยังไม่มียอดเงิน (มีแค่ชื่อ/หมอ/งานจากนัด) = ข้ามตอนบันทึก
+  const ptEmpty = d => !d.dn && !d.nick && !d.note && !num2(d.cash) && !num2(d.transfer) && !num2(d.card) && d.items.every(i => !i.treat && !num2(i.amount));
+  const saveDraft = () => { try { const all = [...pts.querySelectorAll('[data-pt]')].map(ptRead).filter(d => !ptEmpty(d)); all.length ? localStorage.setItem(DKEY, JSON.stringify(all)) : localStorage.removeItem(DKEY);
+    Object.keys(localStorage).filter(k => k.startsWith('sma_daily_draft_') && k !== DKEY).forEach(k => localStorage.removeItem(k)); } catch (e) {} };
+  const sheetUpd = () => {
+    const cards = [...pts.querySelectorAll('[data-pt]')];
+    cards.forEach((el, i) => q(el, '.pNo').textContent = 'คนที่ ' + (i + 1));
+    const all = cards.map(ptRead).filter(d => !ptEmpty(d)), ds = all.filter(d => !ptUntouched(d)), wait = all.length - ds.length;
+    const t = ds.reduce((s, d) => ({ total: s.total + d.items.reduce((n, i) => n + num2(i.amount), 0), cash: s.cash + num2(d.cash), transfer: s.transfer + num2(d.transfer), card: s.card + num2(d.card) }), { total: 0, cash: 0, transfer: 0, card: 0 });
+    sheetTot.textContent = 'ใส่ยอดแล้ว ' + ds.length + ' คน' + (wait ? ' · ยังไม่ใส่ ' + wait + ' คน' : '') + ' · รวม ' + baht(t.total) + ' บาท';
+    sheetPay.textContent = 'สด ' + baht(t.cash) + ' · โอน ' + baht(t.transfer) + ' · บัตร ' + baht(t.card);
+    saveAll.textContent = ds.length ? 'บันทึกทั้งหมด ' + ds.length + ' คน' : 'บันทึกทั้งหมด';
   };
-  const bindItem = el => {
-    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { el.querySelector('.iTreat').value = b.dataset.t; el.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b));
-      if (b.dataset.t === 'X-ray') el.querySelector('.iType').value = 'X-ray'; if (b.dataset.t === 'ขายของ') el.querySelector('.iType').value = 'ขายของ'; });
-    el.querySelector('.iAmt').oninput = upd;
-    const del = el.querySelector('.iDel'); if (del) del.onclick = () => { el.remove(); upd(); };
-    const p = r.patients.find(x => x.dn === dDn.value.trim()); if (p && p.doctor) el.querySelector('.iDoc').value = p.doctor;
+  const ptUpd = el => {
+    const t = ptTotal(el), p = num2(q(el, '.pCash').value) + num2(q(el, '.pTr').value) + num2(q(el, '.pCard').value), c = q(el, '.pCheck');
+    q(el, '.pTotal').textContent = 'รวม ' + baht(t) + ' บาท';
+    c.textContent = p && Math.abs(p - t) > 0.01 ? 'ยอดจ่าย ' + baht(p) + ' ยังไม่เท่ายอดรวม (ต่าง ' + baht(t - p) + ')' : '';
+    c.className = 's pCheck ' + (c.textContent ? 'bad' : '');
+    q(el, '.pSlipBox').hidden = !(num2(q(el, '.pTr').value) > 0);
+    sheetUpd();
   };
-  items.querySelectorAll('[data-item]').forEach(bindItem);
-  addItem.onclick = () => { items.insertAdjacentHTML('beforeend', itemRow(1)); bindItem(items.lastElementChild); };
-  [pCash, pTr, pCard].forEach(i => i.oninput = upd);
-  app.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const t = totalOf(); pCash.value = b.dataset.all === 'cash' ? t : ''; pTr.value = b.dataset.all === 'transfer' ? t : ''; pCard.value = b.dataset.all === 'card' ? t : ''; upd(); });
-  dDn.onchange = () => { const p = r.patients.find(x => x.dn === dDn.value.trim()); if (p) { dNick.value = p.nick; items.querySelectorAll('.iDoc').forEach(s => { if (!s.value && p.doctor) s.value = p.doctor; }); } };
+  const bindItem = (el, pt) => {
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { q(el, '.iTreat').value = b.dataset.t; el.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b));
+      if (b.dataset.t === 'X-ray') q(el, '.iType').value = 'X-ray'; if (b.dataset.t === 'ขายของ') q(el, '.iType').value = 'ขายของ'; saveDraft(); });
+    q(el, '.iAmt').oninput = () => ptUpd(pt);
+    const del = q(el, '.iDel'); if (del) del.onclick = () => { el.remove(); ptUpd(pt); saveDraft(); };
+    const p = r.patients.find(x => x.dn === q(pt, '.pDn').value.trim()); if (p && p.doctor && !q(el, '.iDoc').value) q(el, '.iDoc').value = p.doctor;
+  };
+  const addItemTo = pt => { q(pt, '.pItems').insertAdjacentHTML('beforeend', itemRow(1)); const it = q(pt, '.pItems').lastElementChild; bindItem(it, pt); return it; };
+  const addPt = d => {
+    pts.insertAdjacentHTML('beforeend', ptCard()); const el = pts.lastElementChild;
+    bindItem(q(el, '[data-item]'), el);
+    q(el, '.pAddItem').onclick = () => { addItemTo(el); saveDraft(); };
+    q(el, '.pDel').onclick = () => { if (!ptEmpty(ptRead(el)) && !confirm('ลบคนไข้คนนี้ออกจากใบสรุป?')) return; el.remove(); if (!pts.querySelector('[data-pt]')) addPt(); sheetUpd(); saveDraft(); };
+    [q(el, '.pCash'), q(el, '.pTr'), q(el, '.pCard')].forEach(i => i.oninput = () => ptUpd(el));
+    el.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const t = ptTotal(el); q(el, '.pCash').value = b.dataset.all === 'cash' ? t : ''; q(el, '.pTr').value = b.dataset.all === 'transfer' ? t : ''; q(el, '.pCard').value = b.dataset.all === 'card' ? t : ''; ptUpd(el); saveDraft(); });
+    q(el, '.pDn').onchange = () => { const p = r.patients.find(x => x.dn === q(el, '.pDn').value.trim()); if (p) { q(el, '.pNick').value = p.nick; el.querySelectorAll('.iDoc').forEach(s => { if (!s.value && p.doctor) s.value = p.doctor; }); } saveDraft(); };
+    if (d) {
+      q(el, '.pDn').value = d.dn || ''; q(el, '.pNick').value = d.nick || ''; q(el, '.pNote').value = d.note || '';
+      q(el, '.pCash').value = d.cash || ''; q(el, '.pTr').value = d.transfer || ''; q(el, '.pCard').value = d.card || ''; q(el, '.pLater').checked = !!d.later;
+      (d.items && d.items.length ? d.items : [{}]).forEach((i, n) => { const it = n ? addItemTo(el) : q(el, '[data-item]');
+        if (i.doctor) q(it, '.iDoc').value = i.doctor; if (i.type) q(it, '.iType').value = i.type; q(it, '.iTreat').value = i.treat || ''; q(it, '.iAmt').value = i.amount || '';
+        it.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === i.treat)); });
+    }
+    ptUpd(el); return el;
+  };
+  pts.addEventListener('input', saveDraft); pts.addEventListener('change', saveDraft);
+  let draft = []; try { draft = JSON.parse(localStorage.getItem(DKEY) || '[]') || []; } catch (e) {}
+  draft.length ? draft.forEach(addPt) : addPt();
+  document.getElementById('addPt').onclick = () => { const el = addPt(); q(el, '.pDn').focus(); };
+  const FKEY = 'sma_daily_fill_' + todayISO();
+  window.__smaSheetFill = list => {
+    if (!document.body.contains(pts)) return;
+    let done = []; try { done = JSON.parse(localStorage.getItem(FKEY) || '[]') || []; } catch (e) {}
+    let added = 0;
+    list.forEach(a => { const key = a.dn || 'N' + a.nick; if (!key || done.includes(key)) return; done.push(key);
+      if ([...pts.querySelectorAll('[data-pt]')].some(el => a.dn ? q(el, '.pDn').value.trim() === a.dn : q(el, '.pNick').value.trim() === a.nick)) return;
+      const blank = [...pts.querySelectorAll('[data-pt]')].find(el => ptEmpty(ptRead(el))); if (blank) blank.remove();
+      addPt({ dn: a.dn || '', nick: a.nick || '', items: [{ doctor: (r.doctors || []).includes(a.doctor) ? a.doctor : '', treat: String(a.work || '').trim() }] }); added++; });
+    try { localStorage.setItem(FKEY, JSON.stringify(done)); Object.keys(localStorage).filter(k => k.startsWith('sma_daily_fill_') && k !== FKEY).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    if (added) { if (!pts.querySelector('[data-pt]')) addPt(); saveDraft(); }
+  };
+  // เพิ่มคนไข้จากรายการนัดเข้าใบสรุป (กรอก DN ชื่อ หมอ งาน ให้)
+  window.__smaSheetAdd = a => {
+    const same = [...pts.querySelectorAll('[data-pt]')].find(el => a.dn ? q(el, '.pDn').value.trim() === a.dn : q(el, '.pNick').value.trim() === a.nick);
+    if (same) { same.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    const blank = [...pts.querySelectorAll('[data-pt]')].find(el => ptEmpty(ptRead(el)));
+    if (blank) blank.remove();
+    const el = addPt({ dn: a.dn || '', nick: a.nick || '', items: [{ doctor: (r.doctors || []).includes(a.doctor) ? a.doctor : '', treat: String(a.work || '').trim() }] });
+    saveDraft(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); q(el, '.iAmt').focus();
+  };
   if (owner) loadSlipIn();
-  document.getElementById('bf2').onsubmit = async ev => {
-    ev.preventDefault();
-    const b = ev.target.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'กำลังบันทึก…';
-    const its = [...items.querySelectorAll('[data-item]')].map(el => ({ doctor: el.querySelector('.iDoc').value, type: el.querySelector('.iType').value, treat: el.querySelector('.iTreat').value.trim(), amount: el.querySelector('.iAmt').value }));
-    let slips = [];
-    if (dSlip.files.length) { slips = await fileToData(dSlip); if (!slips) { b.disabled = false; b.textContent = 'บันทึก'; return; } }
-    const send = async extra => call('dailyAddBill', { dn: dDn.value, nick: dNick.value, items: its, pay: { cash: pCash.value, transfer: pTr.value, card: pCard.value }, slips, slipLater: dLater.checked, note: dNote.value, ...extra });
-    let res = await send({});
-    if (!res.ok && res.error === 'dup_slip' && confirm(res.msg + '\nยืนยันว่าใช้สลิปนี้ซ้ำ?')) res = await send({ allowDupSlip: true });
-    b.disabled = false; b.textContent = 'บันทึก';
-    if (!res.ok) return flash(errV2(res));
-    viewDaily2('บันทึกแล้ว' + (res.autoSlip ? ' · แนบสลิปที่คนไข้ส่งใน LINE ให้แล้ว' : '') + (res.warn ? ' · ⚠️ ' + res.warn : ''));
+  saveAll.onclick = async () => {
+    const skipped = [...pts.querySelectorAll('[data-pt]')].filter(el => { const d = ptRead(el); return !ptEmpty(d) && ptUntouched(d); }).length;
+    const cards = [...pts.querySelectorAll('[data-pt]')].filter(el => { const d = ptRead(el); return !ptEmpty(d) && !ptUntouched(d); });
+    if (!cards.length) return flash('ยังไม่ได้ใส่ยอดของใครเลย');
+    // ตรวจทุกคนก่อน ถ้ามีจุดผิดจะยังไม่บันทึกใครเลย
+    let bad = 0;
+    cards.forEach(el => {
+      const d = ptRead(el), its = d.items.filter(i => i.treat || num2(i.amount)), t = its.reduce((n, i) => n + num2(i.amount), 0), errs = [];
+      if (!d.nick) errs.push('ใส่ชื่อเล่นคนไข้');
+      if (!its.length) errs.push('ใส่รายการและยอด');
+      if (its.some(i => !i.treat)) errs.push('ใส่ชื่อรายการ/การรักษาให้ครบ');
+      if (its.some(i => !(num2(i.amount) > 0))) errs.push('ใส่ยอดของทุกรายการ (รายการที่ไม่เก็บเงินกดลบรายการ)');
+      if (d.dn && cards.filter(x => q(x, '.pDn').value.trim() === d.dn).length > 1) errs.push('DN นี้อยู่ในใบสรุปมากกว่า 1 ที่ ให้รวมเป็นคนเดียว');
+      if (its.some(i => i.type !== 'ขายของ' && !i.doctor)) errs.push('เลือกหมอของทุกรายการ');
+      if (Math.abs(num2(d.cash) + num2(d.transfer) + num2(d.card) - t) > 0.01) errs.push('สด + โอน + บัตร ต้องเท่ากับยอดรวม ' + baht(t));
+      if (num2(d.transfer) > 0 && !q(el, '.pSlip').files.length && !d.later) errs.push('แนบสลิปโอน หรือติ๊ก "แนบสลิปทีหลัง"');
+      q(el, '.pErr').textContent = errs.length ? '⚠️ ' + errs.join(' · ') : ''; el.style.borderColor = errs.length ? 'var(--bad)' : '';
+      if (errs.length) bad++;
+    });
+    if (bad) { cards.find(el => q(el, '.pErr').textContent).scrollIntoView({ behavior: 'smooth', block: 'center' }); return flash('ยังไม่ได้บันทึก · ข้อมูลยังไม่ครบ ' + bad + ' คน (ดูกรอบสีแดง)'); }
+    saveAll.disabled = true;
+    let okN = 0, okSum = 0; const fails = [], notes = [];
+    for (let i = 0; i < cards.length; i++) {
+      const el = cards[i], d = ptRead(el);
+      saveAll.textContent = 'กำลังบันทึก ' + (i + 1) + '/' + cards.length + '…';
+      const its = d.items.filter(x => x.treat || num2(x.amount));
+      let slips = [];
+      if (q(el, '.pSlip').files.length) { slips = await fileToData(q(el, '.pSlip')); if (!slips) { q(el, '.pErr').textContent = '⚠️ อ่านรูปสลิปไม่ได้'; fails.push(el); continue; } }
+      const send = extra => call('dailyAddBill', { dn: d.dn, nick: d.nick, items: its, pay: { cash: d.cash, transfer: d.transfer, card: d.card }, slips, slipLater: d.later, note: d.note, ...extra });
+      let res = await send({});
+      if (!res.ok && res.error === 'dup_slip' && confirm((d.dn ? d.dn + ' ' : '') + d.nick + ': ' + res.msg + '\nยืนยันว่าใช้สลิปนี้ซ้ำ?')) res = await send({ allowDupSlip: true });
+      if (!res.ok) { q(el, '.pErr').textContent = '⚠️ บันทึกไม่สำเร็จ: ' + errV2(res); el.style.borderColor = 'var(--bad)'; fails.push(el); continue; }
+      okN++; okSum += its.reduce((n, x) => n + num2(x.amount), 0);
+      if (res.autoSlip) notes.push(d.nick + ' แนบสลิปจาก LINE ให้แล้ว'); if (res.warn) notes.push('⚠️ ' + d.nick + ': ' + res.warn);
+      el.remove(); saveDraft();
+    }
+    saveAll.disabled = false;
+    const msg = 'บันทึกแล้ว ' + okN + ' คน · ' + baht(okSum) + ' บาท' + (notes.length ? ' · ' + notes.join(' · ') : '') + (skipped ? ' · ยังไม่ได้ใส่ยอด ' + skipped + ' คน (ค้างไว้ในใบ ถ้าไม่เก็บเงินกด "ลบคนนี้")' : '');
+    if (!fails.length) { saveDraft(); return viewDaily2(msg); }
+    sheetUpd(); flash((okN ? msg + ' · ' : '') + 'ยังไม่สำเร็จ ' + fails.length + ' คน (ดูกรอบสีแดง แก้แล้วกดบันทึกอีกครั้ง)');
   };
   app.querySelectorAll('[data-rc]').forEach(f => f.onsubmit = async ev => { ev.preventDefault();
     const res = await call('cashReceive', { date: f.dataset.rc, counted: f.querySelector('input').value });
