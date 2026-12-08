@@ -109,7 +109,7 @@ const memClear = () => { try { Object.keys(localStorage).filter(k => k.startsWit
 // v84 ปฏิทินเปลี่ยน → ล้างเฉพาะข้อมูลที่เกี่ยวกับนัด (หน้าอื่นยังเปิดเร็วจากของที่จำไว้ แล้วดึงของใหม่ตามหลัง)
 const CAL_ACTIONS = ['apptDay', 'caseList', 'caseInfo', 'myCases', 'tasksHome', 'checklist', 'today', 'dailyToday', 'patientInfo', 'patients'];
 const memClearActions = acts => { try { Object.keys(localStorage).filter(k => k.startsWith('sma_c_') && acts.some(a => k.indexOf('|' + a + '|') > -1)).forEach(k => localStorage.removeItem(k)); } catch (e) {} };
-let dirty = false, lastWrite = 0;
+let dirty = false, lastWrite = 0, bgRouteAt = 0;   // v102 bgRouteAt: โหลดหน้าใหม่เบื้องหลังได้ไม่เกิน 1 ครั้ง / 15 วินาที
 document.addEventListener('input', () => { dirty = true; }, true);
 document.addEventListener('change', () => { dirty = true; }, true);
 // v68 กำลังกดช่องกรอกอยู่ = ห้ามโหลดหน้าใหม่เบื้องหลัง (กันหน้าเด้ง/ข้อมูลที่กรอกหาย)
@@ -138,8 +138,10 @@ async function api(action, data = {}) {
   const fresh = apiNet(action, data).then(r => { if (r && r.ok) memSet(key, r); return r; });
   if (!cached) return fresh;
   const hashAt = location.hash;
+  // v102 เทียบกับของที่จำไว้ "ก่อน" หน้าเอาไปใช้ (หน้าเติมช่องเองแล้วจะไม่ตรงทุกครั้ง → โหลดหน้าใหม่วนไม่หยุด กดช่องกรอกไม่ติด)
+  const cachedJson = JSON.stringify(cached);
   fresh.then(r => {
-    if (r && r.ok && JSON.stringify(r) !== JSON.stringify(cached) && location.hash === hashAt && !dirty && !isEditing()) route(true);
+    if (r && r.ok && JSON.stringify(r) !== cachedJson && location.hash === hashAt && !dirty && !isEditing() && Date.now() - bgRouteAt > 15000) { bgRouteAt = Date.now(); route(true); }
   }).catch(() => {});
   return cached;
 }
@@ -2593,7 +2595,7 @@ async function viewDaily2(note) {
   if (smaCan('appt')) call('apptDay', { date: todayISO() }).then(ad => {
     const box = document.getElementById('dAppt'); if (!box || !ad.ok) return;
     const paidKey = new Set(r.list.flatMap(x => [x.dn && 'D' + x.dn, x.nick && 'N' + x.nick]).filter(Boolean));
-    const came = (ad.list || []).filter(a => ['มาแล้ว', 'เสร็จ'].includes(a.status)).map(a => Object.assign(a, { paid: !!a.payStatus || paidKey.has('D' + a.dn) || (!a.dn && paidKey.has('N' + a.nick)) }));
+    const came = (ad.list || []).filter(a => ['มาแล้ว', 'เสร็จ'].includes(a.status)).map(a => ({ ...a, paid: !!a.payStatus || paidKey.has('D' + a.dn) || (!a.dn && paidKey.has('N' + a.nick)) }));
     const todo = came.filter(a => !a.paid), wait = (ad.list || []).filter(a => a.status === 'นัดแล้ว');
     // v67 นัดที่ยังไม่ได้กด "มาแล้ว" ก็ลงเงินได้จากตรงนี้เลย (หน้าการมาของคนไข้จะบันทึกว่ามาแล้วให้ด้วย)
     const rowA = (a, lbl) => `<div class="row"><div class="grow"><div class="t">${esc(a.start)} · ${esc(a.dn ? a.dn + ' ' : '')}${esc(a.nick)}</div><div class="s">${esc(a.work)} · ${esc(a.doctor)}</div></div><button type="button" class="btn small" data-dsheet="${esc(a.id)}">+ ใบสรุป</button><button type="button" class="btn ghost small" data-dvisit="${esc(a.id)}">${lbl}</button></div>`;
