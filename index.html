@@ -3451,9 +3451,9 @@ function smaRecordUse(key) {
 function smaPermission(page) {return ({more:'',mytasks:'tasks',recall:'cases',labfit:'lab',labstock:'stock',labphotos:'lab',buyapproval:'buy',teamapproval:'team',newappt:'appt',chat:'',approvals:'',labio:'lab',labin:'lab',labout:'lab',buyin:'cap',sell:'cap'})[page] ?? page;}
 function smaRoleMenu() {
   if(me.role==='owner')return [['checklist','☑','งานค้างของหมอ'],['approvals','✓','อนุมัติ ซื้อของ · ลา'],['daily','▤','เงินรายวัน / รับเงิน'],['lab','▧','แล็บรอหมอตรวจ'],['appt','▦','นัดหมาย'],['chat','✉','รวมแชท']];
-  if(smaIsCounter())return [['chat','✉','รวมแชท'],['appt','▦','นัดหมาย'],['labio','▧','รับ-ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้าคลินิก'],['daily','▤','สรุปยอดรายวัน'],['lab','▧','งานแล็บ']];
+  if(smaIsCounter())return [['chat','✉','รวมแชท'],['appt','▦','นัดหมาย'],['labio','▧','รับ-ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['daily','▤','สรุปยอดรายวัน'],['lab','▧','งานแล็บ']];
   if(smaIsLab())return [['lab','▧','งานแล็บ'],['labfit','▦','วันนัดใส่งาน'],['labstock','▥','วัสดุแล็บ'],['mytasks','☑','งานของฉัน'],['labphotos','◎','ถ่ายรูปงานแล็บ'],['more','⊞','เพิ่มเติม']];
-  if(smaIsAssistant()&&['ยุ้ย','หน่อย'].includes(String(me.nickname||'').trim()))return [['team','◷','แจ้งเข้า-ออกงาน'],['appt','▦','นัดหมายวันนี้'],['labin','▧','รับงานแล็บ'],['labout','▧','ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้าคลินิก'],['sell','▤','ขายของคลินิก']];
+  if(smaIsAssistant()&&['ยุ้ย','หน่อย'].includes(String(me.nickname||'').trim()))return [['team','◷','แจ้งเข้า-ออกงาน'],['appt','▦','นัดหมายวันนี้'],['labin','▧','รับงานแล็บ'],['labout','▧','ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['sell','▤','ขายของคลินิก']];
   if(smaIsAssistant())return [['tasks','⌂','หน้าหลัก'],['checklist','☑','งานของฉัน'],['team','◷','ลงเวลา'],['stock','▥','สต็อก'],['cap','◎','ถ่ายรูป'],['more','⊞','เพิ่มเติม']];
   if(String(me.position||'').startsWith('ทันตแพทย์'))return [['appt','▦','นัดหมาย'],['df','∑','DF ของฉัน'],['daily','▤','สรุปรายวัน'],['more','⊞','เพิ่มเติม']];
   return [['tasks','⌂','หน้าหลัก'],[String(me.position||'').startsWith('ทันตแพทย์')?'appt':'newappt','▦',String(me.position||'').startsWith('ทันตแพทย์')?'นัดหมาย':'เพิ่มนัด'],['cases','♡','เคส'],['lab','▧','งานแล็บ'],['cap','◎','ถ่ายรูป'],['more','⊞','เพิ่มเติม']];
@@ -3499,7 +3499,7 @@ const snapMsg = r => ({ no_permission: 'ยังไม่ได้รับส�
 const SNAP_FORMS = {
   labin: {title: 'รับงานแล็บ', dn: true, slip: 'ใบรับงานแล็บ', work: 'ของที่รับมา', link: 'ใบรับแล็บ', needSlip: true, needWork: true},
   labout: {title: 'ส่งงานแล็บ', dn: true, slip: 'ใบส่งแล็บ', work: 'ของที่ส่งไป', link: 'ใบส่งแล็บ', needSlip: true, needWork: true},
-  buyin: {title: 'ซื้อของเข้าคลินิก', ref: 'ร้าน / เลขที่ใบส่งของ', slip: 'ใบส่งของ', work: 'ของที่รับเข้า', link: 'ใบส่งของ', needSlip: true, needWork: true},
+  buyin: {title: 'ซื้อของเข้า', dest: ['คลินิก', 'แล็บ', 'สำนักงาน'], ref: 'ร้าน / เลขที่ใบส่งของ', slip: 'ใบส่งของ', work: 'ของที่รับเข้า', link: 'ใบส่งของ', needSlip: true, needWork: true},
   sell: {title: 'ขายของคลินิก', ref: 'DN คนไข้ / ชื่อของที่ขาย', slip: 'ใบเสร็จ / สลิป', work: 'ของที่ขาย', link: 'ใบเสร็จ', needSlip: true, needWork: true}
 };
 async function snapForm(type) {
@@ -3510,7 +3510,7 @@ async function snapForm(type) {
     <label style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:92px;margin:6px 0 0;border:2px dashed var(--accent);border-radius:12px;color:var(--deep);cursor:pointer"><span style="font-size:17px;font-weight:600">📷 ${hint}</span><input type="file" accept="image/*" ${multi ? 'multiple' : ''} id="${id}" style="display:none"></label>
     <div id="${id}Thumbs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>`;
   app.innerHTML = `<div id="m"></div><div class="sma-subhead"><div><h2>${L.title}</h2><div class="s">${L.dn ? 'ใส่ DN ' : ''}${need} แล้วกดส่ง</div></div></div>
-    <div class="card" id="snapBox"><label for="snapRef" style="margin-top:0">${L.dn ? 'DN คนไข้' : 'อ้างอิง: ' + L.ref + opt(false)}</label><input id="snapRef" ${L.dn ? 'inputmode="numeric" maxlength="20" placeholder="เช่น 690176"' : 'maxlength="120"'} autocomplete="off" style="height:52px;font-size:18px">
+    <div class="card" id="snapBox">${L.dest ? `<div class="t" style="margin-top:0">ของเข้า</div><div class="cats" id="snapDest" role="group" aria-label="ของเข้า" style="margin:6px 0 12px">${L.dest.map(d => `<button type="button" data-dest="${d}" aria-pressed="false" style="flex:1;min-height:48px;font-size:16px">${d}</button>`).join('')}</div>` : ''}<label for="snapRef" style="margin-top:0">${L.dn ? 'DN คนไข้' : 'อ้างอิง: ' + L.ref + opt(false)}</label><input id="snapRef" ${L.dn ? 'inputmode="numeric" maxlength="20" placeholder="เช่น 690176"' : 'maxlength="120"'} autocomplete="off" style="height:52px;font-size:18px">
     ${frame('snapSlip', '1. ' + L.slip + opt(L.needSlip), 'ถ่าย' + L.slip, false)}
     ${frame('snapWork', '2. ' + L.work + opt(L.needWork), 'ถ่าย' + L.work + ' (ได้ถึง 5 รูป)', true)}
     <button type="button" class="btn" id="snapGo" style="width:100%;margin-top:16px">ส่ง</button><div class="s" id="snapProg" role="status"></div></div><div id="snapList"></div>`;
@@ -3534,8 +3534,11 @@ async function snapForm(type) {
     if (!--busy) { go.disabled = false; prog.textContent = ''; }
   }; });
   ref.oninput = () => { key = snapKey(); };
+  let dest = '';
+  box.querySelectorAll('[data-dest]').forEach(b => b.onclick = () => { if (go.disabled) return; dest = b.dataset.dest; box.querySelectorAll('[data-dest]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); key = snapKey(); });
   go.onclick = async () => {
-    const text = ref.value.trim(), slip = sets.snapSlip.photos, work = sets.snapWork.photos;
+    const text = (L.dest && dest ? '[ของ' + dest + '] ' : '') + ref.value.trim(), slip = sets.snapSlip.photos, work = sets.snapWork.photos;
+    if (L.dest && !dest) return flash('เลือกก่อนว่าเป็นของคลินิก แล็บ หรือสำนักงาน');
     if (L.dn && !/^[A-Za-z0-9-]{3,20}$/.test(text)) return flash('ใส่ DN คนไข้ก่อน');
     if (L.needSlip && !slip.length) return flash('ถ่าย' + L.slip + 'ก่อน');
     if (L.needWork && !work.length) return flash('ถ่าย' + L.work + 'ก่อน');
