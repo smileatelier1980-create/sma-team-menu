@@ -3452,11 +3452,11 @@ function smaPermission(page) {return ({more:'',mytasks:'tasks',recall:'cases',la
 function smaRoleMenu() {
   if(me.role==='owner')return [['checklist','☑','งานค้างของหมอ'],['approvals','✓','อนุมัติ ซื้อของ · ลา'],['daily','▤','เงินรายวัน / รับเงิน'],['lab','▧','แล็บรอหมอตรวจ'],['appt','▦','นัดหมาย'],['chat','✉','รวมแชท']];
   if(smaIsCounter())return [['chat','✉','รวมแชท'],['appt','▦','นัดหมาย'],['labio','▧','รับ-ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['daily','▤','สรุปยอดรายวัน'],['lab','▧','งานแล็บ']];
-  if(smaIsLab())return [['lab','▧','งานแล็บ'],['labfit','▦','วันนัดใส่งาน'],['labstock','▥','วัสดุแล็บ'],['mytasks','☑','งานของฉัน'],['labphotos','◎','ถ่ายรูปงานแล็บ'],['more','⊞','เพิ่มเติม']];
+  if(smaIsLab())return [['lab','▧','งานแล็บ'],['labio','▧','รับ-ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['mytasks','☑','งานของฉัน'],['labphotos','◎','ถ่ายรูปงานแล็บ'],['more','⊞','เพิ่มเติม']];
   if(smaIsAssistant()&&['ยุ้ย','หน่อย'].includes(String(me.nickname||'').trim()))return [['team','◷','แจ้งเข้า-ออกงาน'],['appt','▦','นัดหมายวันนี้'],['labin','▧','รับงานแล็บ'],['labout','▧','ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['sell','▤','ขายของคลินิก']];
-  if(smaIsAssistant())return [['tasks','⌂','หน้าหลัก'],['checklist','☑','งานของฉัน'],['team','◷','ลงเวลา'],['stock','▥','สต็อก'],['cap','◎','ถ่ายรูป'],['more','⊞','เพิ่มเติม']];
+  if(smaIsAssistant())return [['tasks','⌂','หน้าหลัก'],['checklist','☑','งานของฉัน'],['team','◷','ลงเวลา'],['labio','▧','รับ-ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['more','⊞','เพิ่มเติม']];
   if(String(me.position||'').startsWith('ทันตแพทย์'))return [['appt','▦','นัดหมาย'],['df','∑','DF ของฉัน'],['daily','▤','สรุปรายวัน'],['more','⊞','เพิ่มเติม']];
-  return [['tasks','⌂','หน้าหลัก'],[String(me.position||'').startsWith('ทันตแพทย์')?'appt':'newappt','▦',String(me.position||'').startsWith('ทันตแพทย์')?'นัดหมาย':'เพิ่มนัด'],['cases','♡','เคส'],['lab','▧','งานแล็บ'],['cap','◎','ถ่ายรูป'],['more','⊞','เพิ่มเติม']];
+  return [['tasks','⌂','หน้าหลัก'],[String(me.position||'').startsWith('ทันตแพทย์')?'appt':'newappt','▦',String(me.position||'').startsWith('ทันตแพทย์')?'นัดหมาย':'เพิ่มนัด'],['cases','♡','เคส'],['labio','▧','รับ-ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['more','⊞','เพิ่มเติม']];
 }
 async function viewSmaNewAppt(){await viewAppt();const f=document.getElementById('apNew');if(f){f.open=true;f.scrollIntoView({block:'start'});}}
 async function viewSmaApproval(kind){
@@ -3571,7 +3571,7 @@ function viewSmaMore(){
  const tile=(p,label,tone)=>'<button type="button" data-sma-page="'+p+'"><span class="sma-symbol '+tone+'">'+smaIconFor(p)+'</span><span>'+label+'</span></button>';
  const section=(name,items)=>{const permitted=items.filter(x=>smaCan(smaPermission(x[0])));return permitted.length?'<section class="sma-more-section"><div class="sma-more-heading"><h3>'+name+'</h3>'+(name==='การเงิน'&&me.role==='owner'?'<span class="sma-owner-tag">เฉพาะหมอ</span>':'')+'</div><div class="sma-menu">'+permitted.map(x=>tile(...x)).join('')+'</div></section>':'';};
  const care=[['checklist','งานค้าง','peach'],['recall','รีคอล 6 เดือน','pink'],['lab','งานแล็บ','blue'],['cap','ถ่ายรูป','mint']];
- if(smaIsLab())care.push(['appt','นัดหมาย','peach'],['cases','เคส','blue'],['labphotos','รูปงานแล็บ','pink'],['labfit','วันนัดใส่งาน','mint']);
+ if(smaIsLab())care.push(['appt','นัดหมาย','peach'],['cases','เคส','blue'],['labphotos','รูปงานแล็บ','pink'],['labfit','วันนัดใส่งาน','mint'],['labstock','วัสดุแล็บ','peach']);
  app.innerHTML='<div class="sma-subhead"><div><h2>เพิ่มเติม</h2><div class="s">ทุกอย่างของคลินิก อยู่ในมือเดียว</div></div></div>'+section('ดูแลคนไข้',care)+section('จัดการคลินิก',[['stock','สต็อก','blue'],['buy','ซื้อของ','peach'],['team','ทีมงาน','pink'],['daily','สรุปรายวัน','mint']])+section('การเงิน',[['pay','เจ้าหนี้','peach'],['payroll','เงินเดือน','pink'],['df','DF','blue']])+(smaCan('lab')&&!smaIsLab()?'<div class="sma-more-links">'+tile('labfit','วันนัดใส่งาน','mint')+tile('labphotos','รูปงานแล็บ','blue')+'</div>':'');smaBindLinks(app);
 }
 
