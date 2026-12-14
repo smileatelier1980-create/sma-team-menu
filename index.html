@@ -308,7 +308,7 @@ function route(refresh) {
   smaDock(page);
   const keepY = refresh ? window.scrollY : 0;   // v68 โหลดใหม่เบื้องหลัง = อยู่ตำแหน่งเดิม ไม่เด้งขึ้นบน
   if (!refresh) window.scrollTo(0,0);
-  const shown = ({chat:viewSmaChat, labio:viewSmaLabIO, approvals:viewSmaApprovals, labin:()=>snapForm('labin'), labout:()=>snapForm('labout'), buyin:()=>snapForm('buyin'), sell:()=>snapForm('sell'), newappt:viewSmaNewAppt, buyapproval:()=>viewSmaApproval('buy'), teamapproval:()=>viewSmaApproval('team'), labstock:viewSmaLabStock, labphotos:viewSmaLabPhotos, tasks: viewSmaHome, mytasks: viewTasks, more: viewSmaMore, labfit: viewSmaLabFits, recall: viewSmaRecall, stock: viewStock, team: viewTeam, cases: viewCases2, lab: viewLab, buy: viewBuy, daily: () => viewDaily2(), checklist: () => viewChecklist(), appt: () => viewAppt(), cap: () => { if (!refresh) capOpen = ''; return viewCapture(); }, pay: () => viewPay(), payroll: () => viewPayroll(), df: () => viewDF()}[page] || soon)(page);
+  const shown = ({chat:viewSmaChat, labio:viewSmaLabIO, approvals:viewSmaApprovals, labin:()=>snapForm('labin'), labout:()=>snapForm('labout'), buyin:()=>snapForm('buyin'), sell:()=>snapForm('sell'), newappt:viewSmaNewAppt, buyapproval:()=>viewSmaApproval('buy'), teamapproval:()=>viewSmaApproval('team'), labstock:viewSmaLabStock, labphotos:viewSmaLabPhotos, tasks: viewSmaHome, mytasks: viewTasks, more: viewSmaMore, labfit: viewSmaLabFits, recall: viewSmaRecall, stock: viewStock, team: viewTeam, cases: viewCases2, lab: viewLab, buy: viewBuy, daily: () => viewDaily2(), linelink: () => viewLineLink(), checklist: () => viewChecklist(), appt: () => viewAppt(), cap: () => { if (!refresh) capOpen = ''; return viewCapture(); }, pay: () => viewPay(), payroll: () => viewPayroll(), df: () => viewDF()}[page] || soon)(page);
   if (refresh && keepY) Promise.resolve(shown).then(() => window.scrollTo(0, keepY)).catch(() => {});
   if (page === 'appt' || page === 'cases') bgCalSync(page);
 }
@@ -1215,6 +1215,25 @@ function batchCount() {
   const bar = document.getElementById('batchBar'); if (!bar) return;
   bar.hidden = !BATCH.items.length; dirty = BATCH.items.length > 0;
   bar.querySelector('[data-bsave]').textContent = 'บันทึก ' + BATCH.items.length + ' รายการ';
+}
+
+// หน้าผูกไลน์อย่างเดียว (หมอสั่ง 14 ธ.ค.) · ใช้รายการเดียวกับงานค้าง
+async function viewLineLink(note) {
+  app.innerHTML = '<div class="center">กำลังเช็ก…</div>';
+  const r = await call('checklist');
+  if (!r.ok) return showError('โหลดรายการผูกไลน์ไม่ได้: ' + r.error);
+  const it = r.items.filter(x => (x.actions || []).includes('lineOk'));
+  const row = (x, i) => `<div class="row" style="flex-wrap:wrap" data-ci="${i}"><div class="grow"><div style="font-size:14px">${esc(x.text.split(' · ใช่คนไข้')[0])}</div></div>
+    <div class="labact" style="width:100%;margin-top:4px"><button class="btn small" data-ll="lineOk">ใช่ ผูกเลย</button><button class="btn ghost small" data-ll="lineNo">ไม่ใช่</button></div></div>`;
+  app.innerHTML = `<div id="m">${note ? `<div class="msg ok">${esc(note)}</div>` : ''}</div>
+    <div class="card"><div class="t">🔗 ผูกไลน์ · รอยืนยัน ${it.length} คน</div>
+      <div class="s">เช็กว่าชื่อ LINE เป็นคนไข้คนนั้นจริง · ไม่แน่ใจให้ข้ามไว้ก่อน เพราะข้อความคอนเฟิร์มนัดจะส่งไปที่ LINE นี้</div></div>
+    <div class="list">${it.map(row).join('') || '<div class="row s">ไม่มีรายการรอผูกแล้ว</div>'}</div>`;
+  batchInit(m => viewLineLink(m));
+  app.querySelectorAll('[data-ll]').forEach(b => b.onclick = () => {
+    const x = it[+b.closest('[data-ci]').dataset.ci], a = b.dataset.ll;
+    batchAdd(b.closest('[data-ci]'), a === 'lineOk' ? 'ผูก LINE' : 'ไม่ผูก LINE', () => call('checkAction', { key: x.key, act: a, code: x.code }));
+  });
 }
 
 async function viewChecklist(note) {
@@ -3448,7 +3467,7 @@ function smaRecordUse(key) {
 }
 
 // v59: role shortcuts and explicit rich-menu destinations.
-function smaPermission(page) {return ({more:'',mytasks:'tasks',recall:'cases',labfit:'lab',labstock:'stock',labphotos:'lab',buyapproval:'buy',teamapproval:'team',newappt:'appt',chat:'',approvals:'',labio:'lab',labin:'lab',labout:'lab',buyin:'cap',sell:'cap'})[page] ?? page;}
+function smaPermission(page) {return ({more:'',linelink:'',mytasks:'tasks',recall:'cases',labfit:'lab',labstock:'stock',labphotos:'lab',buyapproval:'buy',teamapproval:'team',newappt:'appt',chat:'',approvals:'',labio:'lab',labin:'lab',labout:'lab',buyin:'cap',sell:'cap'})[page] ?? page;}
 function smaRoleMenu() {
   if(me.role==='owner')return [['checklist','☑','งานค้างของหมอ'],['approvals','✓','อนุมัติ ซื้อของ · ลา'],['daily','▤','เงินรายวัน / รับเงิน'],['lab','▧','แล็บรอหมอตรวจ'],['appt','▦','นัดหมาย'],['chat','✉','รวมแชท']];
   if(smaIsCounter())return [['chat','✉','รวมแชท'],['appt','▦','นัดหมาย'],['labio','▧','รับ-ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['daily','▤','สรุปยอดรายวัน'],['lab','▧','งานแล็บ']];
