@@ -1228,11 +1228,46 @@ async function viewLineLink(note) {
   app.innerHTML = `<div id="m">${note ? `<div class="msg ok">${esc(note)}</div>` : ''}</div>
     <div class="card"><div class="t">🔗 ผูกไลน์ · รอยืนยัน ${it.length} คน</div>
       <div class="s">เช็กว่าชื่อ LINE เป็นคนไข้คนนั้นจริง · ไม่แน่ใจให้ข้ามไว้ก่อน เพราะข้อความคอนเฟิร์มนัดจะส่งไปที่ LINE นี้</div></div>
-    <div class="list">${it.map(row).join('') || '<div class="row s">ไม่มีรายการรอผูกแล้ว</div>'}</div>`;
+    <div class="list">${it.map(row).join('') || '<div class="row s">ไม่มีรายการรอผูกแล้ว</div>'}</div><div id="llloose"></div>`;
   batchInit(m => viewLineLink(m));
   app.querySelectorAll('[data-ll]').forEach(b => b.onclick = () => {
     const x = it[+b.closest('[data-ci]').dataset.ci], a = b.dataset.ll;
     batchAdd(b.closest('[data-ci]'), a === 'lineOk' ? 'ผูก LINE' : 'ไม่ผูก LINE', () => call('checkAction', { key: x.key, act: a, code: x.code }));
+  });
+  return viewLineLoose();
+}
+
+// คนที่ระบบเดา DN ไม่ได้: ค้นแล้วผูกเอง (บันทึกทันที กดยืนยัน 2 ครั้ง)
+async function viewLineLoose() {
+  const box = document.getElementById('llloose'); if (!box) return;
+  const r = await call('llLoose');
+  if (!r.ok || !r.list.length) return;
+  box.innerHTML = `<div class="card"><div class="t">ยังไม่รู้ว่าใคร ${r.list.length} คน</div>
+      <div class="s">พิมพ์ DN หรือชื่อเล่นแล้วเลือกคนไข้ · ไม่แน่ใจให้ข้ามไว้ก่อน</div></div>
+    <div class="list">${r.list.map((x, i) => `<div class="row" style="flex-wrap:wrap" data-lu="${i}">
+      <div class="grow"><div style="font-size:14px">${esc(x.name || 'ไม่ทราบชื่อ')}</div><div class="s">${esc(x.at)}${x.text ? ' · ' + esc(x.text) : ''}</div></div>
+      <form class="labact" style="width:100%;margin-top:4px"><input name="q" autocomplete="off" placeholder="DN หรือชื่อเล่น" style="flex:1;min-width:0"><button class="btn small" type="submit">ค้นหา</button><button class="btn ghost small" type="button" data-skip>ไม่ใช่คนไข้</button></form>
+      <div data-res style="width:100%"></div></div>`).join('')}</div>`;
+  box.querySelectorAll('[data-lu]').forEach(row => {
+    const x = r.list[+row.dataset.lu], f = row.querySelector('form'), res = row.querySelector('[data-res]');
+    const why = e => ({ short_query: 'พิมพ์อย่างน้อย 2 ตัว', already_done: 'คนนี้มีคนจัดการแล้ว', no_permission: 'บัญชีนี้ไม่มีสิทธิ์', dn_not_found: 'ไม่พบ DN นี้' }[e] || 'ไม่สำเร็จ ลองใหม่');
+    const finish = text => { row.innerHTML = '<div class="s" style="color:var(--ok,#1a7f4b)">✓ ' + esc((x.name || 'ไม่ทราบชื่อ') + ' · ' + text) + '</div>'; };
+    // กดครั้งแรก = ถามย้ำ · กดครั้งที่สอง = บันทึก
+    const twice = (b, ask, run) => { b.onclick = async () => {
+      if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = ask; return; }
+      b.disabled = true; const out = await run().catch(() => ({ ok: false }));
+      if (!out.ok) { b.disabled = false; res.insertAdjacentHTML('beforeend', '<div class="msg err">' + esc(why(out.error)) + '</div>'); }
+    }; };
+    twice(row.querySelector('[data-skip]'), 'กดอีกครั้งเพื่อข้าม', async () => { const o = await call('llSkip', { user: x.user }); if (o.ok) finish('ข้ามแล้ว'); return o; });
+    f.onsubmit = async ev => {
+      ev.preventDefault();
+      const q = f.elements.q.value.trim(); res.innerHTML = '<div class="s">กำลังค้นหา…</div>';
+      const o = await call('llFind', { q }).catch(() => ({ ok: false }));
+      if (!o.ok) { res.innerHTML = '<div class="msg err">' + esc(why(o.error)) + '</div>'; return; }
+      res.innerHTML = o.list.length ? o.list.map((p, i) => `<div style="margin-top:6px"><div class="s">DN ${esc(p.dn)} · ${esc(p.nick)}${p.doctor ? ' · หมอ ' + esc(p.doctor) : ''}${p.linked ? ' · ⚠️ มี LINE ผูกอยู่แล้ว ถ้าผูกใหม่ ข้อความจะย้ายมาคนนี้' : ''}</div><button class="btn small" data-p="${i}">ผูกคนนี้</button></div>`).join('') + (o.total > o.list.length ? '<div class="s">พบ ' + o.total + ' คน พิมพ์ให้ละเอียดขึ้น</div>' : '') : '<div class="s">ไม่พบ</div>';
+      res.querySelectorAll('[data-p]').forEach(b => { const p = o.list[+b.dataset.p];
+        twice(b, 'กดอีกครั้งเพื่อผูก DN ' + p.dn, async () => { const s = await call('llBind', { user: x.user, dn: p.dn }); if (s.ok) finish('ผูก DN ' + p.dn + ' แล้ว'); return s; }); });
+    };
   });
 }
 
