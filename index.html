@@ -1220,7 +1220,8 @@ function batchCount() {
 // หน้าผูกไลน์อย่างเดียว (หมอสั่ง 14 ธ.ค.) · ใช้รายการเดียวกับงานค้าง
 async function viewLineLink(note) {
   app.innerHTML = '<div class="center">กำลังเช็ก…</div>';
-  const r = await call('checklist');
+  // 15 ธ.ค. หน้านี้ต้องดึงของจริงเสมอ: รายการที่จำไว้ในเครื่องทำให้คนที่ยืนยันแล้วโผล่มาให้กดซ้ำ
+  const r = await apiNet('checklist').catch(e => ({ok: false, error: e.message}));
   if (!r.ok) return showError('โหลดรายการผูกไลน์ไม่ได้: ' + r.error);
   const it = r.items.filter(x => (x.actions || []).includes('lineOk'));
   const row = (x, i) => `<div class="row" style="flex-wrap:wrap" data-ci="${i}"><div class="grow"><div style="font-size:14px">${esc(x.text.split(' · ใช่คนไข้')[0])}</div></div>
@@ -2310,8 +2311,9 @@ async function viewAppt(note) {
       <div style="display:flex;gap:8px;align-items:center"><div class="t grow">${esc(a.start)} · ${esc(a.dn ? a.dn + ' ' : '')}${esc(a.nick)}</div>${pill(shown(a))}<span class="s">›</span></div>
       <div class="s">${esc(a.work)}${a.tooth ? ' ' + esc(a.tooth) : ''} · ${esc(a.doctor)}${cfBadge(a)}</div>
       ${a.warn.map(w => `<div class="s bad">${esc(w)}</div>`).join('')}
-      ${a.status === 'นัดแล้ว' ? `<div class="labact"><button type="button" class="btn small" data-qa="come">มาแล้ว</button><button type="button" class="btn ghost small" data-qa="no">ไม่มา</button><button type="button" class="btn ghost small" data-qa="new">นัดใหม่</button></div>`
+      ${a.status === 'นัดแล้ว' ? `<div class="labact"><button type="button" class="btn small" data-qa="come">มาแล้ว</button><button type="button" class="btn ghost small" data-qa="no">ไม่มา</button><button type="button" class="btn ghost small" data-qa="lost">ติดต่อไม่ได้</button><button type="button" class="btn ghost small" data-qa="new">นัดใหม่</button></div>`
         : a.status === 'มาแล้ว' ? `<div class="labact"><button type="button" class="btn small" data-qa="come">งาน · รายรับ</button><button type="button" class="btn ghost small" data-qa="new">นัดใหม่</button></div>` : ''}
+      ${!String(a.dn || '').trim() && a.status !== 'ยกเลิก' ? '<div class="labact"><button type="button" class="btn ghost small" data-setdn>ใส่ DN · เชื่อมประวัติ</button></div>' : ''}
       <div class="apBox"></div></div>`;
   const byUnit = u => r.list.filter(a => a.unit === u);
   app.innerHTML = `
@@ -2418,6 +2420,20 @@ async function viewAppt(note) {
     const el = b.closest('[data-ap]'), id = el.dataset.ap, a = r.list.find(x => x.id === id) || {};
     if (b.dataset.qa === 'come') return viewVisit(id, null, { arrival: a.status === 'นัดแล้ว' ? 'มาแล้ว' : '' });
     if (b.dataset.qa === 'new') return viewVisit(id, null, { plan: ['มาแล้ว', 'เสร็จ'].includes(a.status) ? 'next' : 'move' });
+    if (b.dataset.qa === 'lost') {   // 15 ธ.ค. เหมือนแอป iPad: ไม่มา + คิวรอนัดใหม่ พร้อมวันโทรตามและโน้ต
+      const box = el.querySelector('.apBox'), t = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', {timeZone: 'Asia/Bangkok'});
+      box.innerHTML = `<form><label>โทรตามอีกครั้งวันที่</label><input type="date" class="lDate" value="${t}"><label>โน้ต</label><input class="lWhy" placeholder="เช่น โทรแล้วไม่รับสาย"><button class="btn small" type="submit" style="width:100%;margin-top:8px">ยืนยัน ติดต่อไม่ได้</button></form>`;
+      box.querySelector('form').onsubmit = async ev => { ev.preventDefault();
+        const go = box.querySelector('button'); go.disabled = true; go.textContent = 'กำลังบันทึก…';
+        const followDate = box.querySelector('.lDate').value, reason = ['ติดต่อไม่ได้', box.querySelector('.lWhy').value.trim()].filter(Boolean).join(' · ');
+        const s1 = await call('apptStatus', { id, status: 'ไม่มา' });
+        if (!s1.ok) { go.disabled = false; go.textContent = 'ยืนยัน ติดต่อไม่ได้'; return flash(errMore(s1)); }
+        const s2 = await call('apptPostpone', { id, followDate, reason });
+        if (!s2.ok) return viewAppt('บันทึก "ไม่มา" แล้ว แต่ใส่คิวรอนัดใหม่ไม่ได้: ' + errMore(s2));
+        viewAppt('บันทึกแล้ว: ' + (a.nick || '') + ' ติดต่อไม่ได้ · อยู่ในคิว "รอนัดใหม่"');
+      };
+      return;
+    }
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'แตะอีกครั้ง ยืนยันไม่มา'; b.classList.remove('ghost'); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'ไม่มา'; b.classList.add('ghost'); } }, 4000); return; }
     b.disabled = true; b.textContent = 'กำลังบันทึก…';
     const s1 = await call('apptStatus', { id, status: 'ไม่มา' });
@@ -2429,6 +2445,21 @@ async function viewAppt(note) {
   app.querySelectorAll('[data-ap]').forEach(cardEl => {
     const id = cardEl.dataset.ap, box = cardEl.querySelector('.apBox'), a = r.list.find(x => x.id === id);
     cardEl.querySelectorAll('[data-st]').forEach(b => b.onclick = () => batchAdd(cardEl, (a ? a.nick + ' ' : '') + b.dataset.st, () => call('apptStatus', {id, status: b.dataset.st})));
+    const dnBtn = cardEl.querySelector('[data-setdn]');
+    if (dnBtn) dnBtn.onclick = () => {
+      box.innerHTML = `<form><label>DN</label><input class="sDn" inputmode="numeric" autocomplete="off" placeholder="เช่น 690176"><button class="btn small" type="submit" style="width:100%;margin-top:8px">ค้นหา</button></form><div class="sRes"></div>`;
+      box.querySelector('form').onsubmit = ev => { ev.preventDefault();
+        const dn = box.querySelector('.sDn').value.trim(), res = box.querySelector('.sRes'), p = r.patients.find(x => String(x.dn) === dn);
+        if (!p) { res.innerHTML = '<div class="s bad">ไม่พบ DN นี้ · คนไข้ใหม่ต้องลงทะเบียนก่อน</div>'; return; }
+        res.innerHTML = `<div class="t" style="font-size:15px">DN ${esc(p.dn)} · ${esc(p.nick)}</div><button type="button" class="btn small" style="width:100%">ใช่คนนี้ · บันทึก</button>`;
+        const ok = res.querySelector('button');
+        ok.onclick = async () => { ok.disabled = true; ok.textContent = 'กำลังบันทึก…';
+          const out = await call('apptSetDn', { id, dn });
+          if (!out.ok) { ok.disabled = false; ok.textContent = 'ใช่คนนี้ · บันทึก'; return flash(out.error === 'has_dn' ? 'นัดนี้มี DN อยู่แล้ว' : errMore(out)); }
+          viewAppt('เชื่อม DN ' + dn + ' แล้ว');
+        };
+      };
+    };
     const mv = cardEl.querySelector('[data-mv]');
     if (mv) mv.onclick = () => {
       box.innerHTML = `<form><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">
