@@ -1229,13 +1229,28 @@ async function viewLineLink(note) {
   app.innerHTML = `<div id="m">${note ? `<div class="msg ok">${esc(note)}</div>` : ''}</div>
     <div class="card"><div class="t">🔗 ผูกไลน์ · รอยืนยัน ${it.length} คน</div>
       <div class="s">เช็กว่าชื่อ LINE เป็นคนไข้คนนั้นจริง · ไม่แน่ใจให้ข้ามไว้ก่อน เพราะข้อความคอนเฟิร์มนัดจะส่งไปที่ LINE นี้</div></div>
-    <div class="list">${it.map(row).join('') || '<div class="row s">ไม่มีรายการรอผูกแล้ว</div>'}</div><div id="llloose"></div>`;
+    <div class="list">${it.map(row).join('') || '<div class="row s">ไม่มีรายการรอผูกแล้ว</div>'}</div><div id="llloose"></div><div id="llunl"></div>`;
   batchInit(m => viewLineLink(m));
   app.querySelectorAll('[data-ll]').forEach(b => b.onclick = () => {
     const x = it[+b.closest('[data-ci]').dataset.ci], a = b.dataset.ll;
     batchAdd(b.closest('[data-ci]'), a === 'lineOk' ? 'ผูก LINE' : 'ไม่ผูก LINE', () => call('checkAction', { key: x.key, act: a, code: x.code }));
   });
-  return viewLineLoose();
+  viewLineLoose();
+  return viewLineUnlinked();
+}
+
+// คนไข้ที่ยังไม่ผูกไลน์ (อ่านอย่างเดียว · ไม่ส่งอะไรหาคนไข้) ให้ยุ้ยเช็กต่อ · ไม่ซ้ำกับรายการรอยืนยัน
+async function viewLineUnlinked() {
+  const box = document.getElementById('llunl'); if (!box) return;
+  const r = await call('llUnlinked');
+  if (!r.ok || !r.list.length) return;
+  const soon = r.list.filter(x => x.next), rest = r.list.filter(x => !x.next);
+  const row = x => `<div class="row"><div class="grow"><div style="font-size:14px">${esc(x.dn)} · ${esc(x.nick)}${x.doctor ? ' · ' + esc(x.doctor) : ''}</div>
+    <div class="s">${x.next ? 'นัด ' + esc(x.next) + ' ' + esc(x.start) + (x.work ? ' · ' + esc(x.work) : '') : 'ไม่มีนัดข้างหน้า'}${x.old ? ' · เคยแชตแต่รหัสใช้ส่งไม่ได้' : ''}</div></div></div>`;
+  box.innerHTML = `<div class="card"><div class="t">คนไข้ที่ยังไม่ผูกไลน์ ${r.list.length} คน</div>
+      <div class="s">มีนัดข้างหน้า ${soon.length} คน · รายการนี้ดูอย่างเดียว ไม่ส่งข้อความหาคนไข้ · ผูกได้เมื่อคนไข้ทักหรือกดลิงก์ แล้วจะมาอยู่ในรายการรอยืนยัน</div></div>
+    <div class="list">${soon.map(row).join('')}</div>
+    ${rest.length ? `<details style="margin-top:8px"><summary class="s" style="cursor:pointer">ที่เหลือ ${rest.length} คน (ไม่มีนัดข้างหน้า)</summary><div class="list">${rest.map(row).join('')}</div></details>` : ''}`;
 }
 
 // คนที่ระบบเดา DN ไม่ได้: ค้นแล้วผูกเอง (บันทึกทันที กดยืนยัน 2 ครั้ง)
