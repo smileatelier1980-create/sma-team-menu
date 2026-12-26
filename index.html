@@ -737,7 +737,7 @@ async function viewTasks() {
   const today = new Date(); today.setHours(0,0,0,0);
   const labPart = (l && l.ok && l.steps.length) ? '<div class="t">งานแล็บรอฉัน</div><div class="list">' + l.steps.map(x => `
     <div class="row"><div class="grow"><div class="t">${esc(x.stepName)}</div>
-    <div class="s">${esc(x.caseName)} · ${esc(x.work)} · ขั้น ${x.step}/${x.total}${x.appt ? ' · นัดคนไข้ ' + fmtDate(x.appt) : ''}</div></div>
+    <div class="s">${esc(x.caseName)} · ${esc(x.work)} · ขั้น ${x.step}/${x.total}${labApptDate(x) ? ' · ' + esc(labApptText(x)) : ''}</div></div>
     <button class="btn small" type="button" data-golab="${esc(x.id)}">ทำ</button></div>`).join('') + '</div>' : '';
   const taskPart = r.tasks.length ? '<div class="t">งานทั่วไป</div><div class="list">' + r.tasks.map(t => {
     const due = t['กำหนดเสร็จ'] ? new Date(t['กำหนดเสร็จ']) : null;
@@ -863,18 +863,27 @@ async function viewCaseDetail(id) {
 
 // ===== แล็บ =====
 let openLabId = null;
+// v157: งานในบ้านที่ "ส่งแล้ว" ยังรอช่างกดรับ ให้กดและติ๊กได้เหมือน "กำลังทำ"
+const labOpen = l => l.kind === 'ในบ้าน' && ['ส่งแล้ว', 'กำลังทำ'].includes(l.status);
+// นัดในใบงานก่อน ไม่มีค่อยใช้นัดครั้งหน้าของคนไข้จากตารางนัด
+const labApptDate = l => l.appt || (l.nextPt && l.nextPt.date) || '';
+const labApptText = l => l.appt ? 'นัดคนไข้ ' + fmtDate(l.appt) : l.nextPt && l.nextPt.date
+  ? 'คนไข้มีนัด ' + fmtDate(l.nextPt.date) + (l.nextPt.start ? ' ' + String(l.nextPt.start).slice(0, 5) : '') + (l.nextPt.work ? ' · ' + l.nextPt.work : '') : 'ยังไม่นัดคนไข้';
+// แสดงเฉพาะส่วน ❗ ที่ขาด (หมายเหตุเต็มอาจมียอดเงิน ไม่โชว์ให้ทีม)
+const labNoteMiss = l => String(l.note || '').split(' · ').filter(x => x.startsWith('❗'));
+const labMiss = res => (res.miss || []).length ? ' · ยังขาด: ' + res.miss.join(', ') + ' (จดไว้ในใบงานแล้ว)' : '';
 // v19k: ช่างรับทราบ + ดีไซน์สุดท้าย (รูป + STL + สเปก) เป็นเวอร์ชัน
 function labDesignHtml(l) {
   if (l.kind !== 'ในบ้าน') return '';
   const ds = l.designs || [], d = ds[ds.length - 1];
-  const ack = l.status === 'กำลังทำ' ? (l.ack ? `<div class="s" style="font-size:12px;color:var(--ok,#1a7f4b)">✓ ช่างรับทราบแล้ว: ${esc(l.ack)}</div>`
-    : `<div class="msg err" style="margin:6px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="grow">ช่างยังไม่กดรับทราบ${d ? 'ดีไซน์ v' + d.v : 'งานนี้'}</span><button type="button" class="btn small" data-lack>รับทราบ</button></div>`) : '';
+  const ack = labOpen(l) ? (l.ack ? `<div class="s" style="font-size:12px;color:var(--ok,#1a7f4b)">✓ ช่างรับทราบแล้ว: ${esc(l.ack)}</div>`
+    : `<div class="msg err" style="margin:6px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="grow">ช่างยังไม่กดรับ${d ? 'ดีไซน์ v' + d.v : 'งานนี้'}</span><button type="button" class="btn small" data-lack>กดรับงาน</button></div>`) : '';
   return `${ack}<div style="margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px">
     ${d ? `<div class="t" style="font-size:14px">📐 ดีไซน์ล่าสุด v${d.v}</div>
-      <div class="s" style="font-size:13px">ซี่ <b>${esc(d.tooth)}</b> · ความยาว <b>${esc(d.length)}</b> · สี <b>${esc(d.shade)}</b> · วัสดุ <b>${esc(d.material)}</b>${d.note ? ' · ' + esc(d.note) : ''}</div>
-      <div class="s" style="font-size:12px"><a href="${esc(d.img)}" target="_blank" rel="noopener">ดูรูปดีไซน์</a> · <a href="${esc(d.stl)}" target="_blank" rel="noopener" data-raw="1">ไฟล์ STL</a> · ${esc(d.by)} ${esc(String(d.at).slice(5, 16))}</div>
+      <div class="s" style="font-size:13px">ซี่ <b>${esc(d.tooth || 'ยังไม่ใส่')}</b> · ความยาว <b>${esc(d.length || 'ยังไม่ใส่')}</b> · สี <b>${esc(d.shade || 'ยังไม่ใส่')}</b> · วัสดุ <b>${esc(d.material || 'ยังไม่ใส่')}</b>${d.note ? ' · ' + esc(d.note) : ''}</div>
+      <div class="s" style="font-size:12px">${d.img ? `<a href="${esc(d.img)}" target="_blank" rel="noopener">ดูรูปดีไซน์</a>` : 'ยังไม่มีรูปดีไซน์'} · ${d.stl ? `<a href="${esc(d.stl)}" target="_blank" rel="noopener" data-raw="1">ไฟล์ STL</a>` : 'ยังไม่มีไฟล์ STL'} · ${esc(d.by)} ${esc(String(d.at).slice(5, 16))}</div>
       ${ds.length > 1 ? `<div class="s bad" style="font-size:12px">เวอร์ชันเก่า v${ds.slice(0, -1).map(x => x.v).join(', v')} ยกเลิกแล้ว ห้ามใช้</div>` : ''}`
-      : '<div class="s">ยังไม่มีดีไซน์สุดท้าย · ต้องแนบก่อนหมอเช็กดีไซน์ผ่าน</div>'}
+      : '<div class="s">ยังไม่มีดีไซน์สุดท้าย · แนบทีหลังได้</div>'}
     <button type="button" class="btn ghost small" data-ldes style="margin-top:6px">${d ? '+ แนบดีไซน์ใหม่ (แก้ดีไซน์)' : '+ แนบดีไซน์สุดท้าย'}</button><div class="ldesBox"></div></div>`;
 }
 // v19c: รายการขั้นแล็บในบ้านทั้งหมด ✓ เสร็จ (ใคร วันที่) · ▶ ขั้นปัจจุบัน · ขั้นถัดไปสีจาง
@@ -884,7 +893,7 @@ function labStepsHtml(l, steps) {
     return `<div class="s" style="font-size:13px;padding:2px 0;${cur ? 'color:var(--ink);font-weight:700' : s.d ? '' : 'opacity:.55'}">${s.d ? '✓' : cur ? '▶' : '○'} ${i + 1}. ${esc(s.n)}${s.d ? (s.by ? ' · ' + esc(s.by) : '') + (m ? ' ' + (+m[3]) + '/' + (+m[2]) : '') + (s.m ? ' (' + esc(s.m) + ')' : '') : ' (' + esc(s.w || '-') + ')'}</div>`; }).join('')}</div>`;
   if (l.kind !== 'ในบ้าน' || !steps || !steps.length) return '';
   const hist = String(l.history || '').split('\n');
-  const allDone = l.status !== 'กำลังทำ';
+  const allDone = !labOpen(l);
   return `<div style="margin:6px 0;border-left:3px solid var(--line);padding-left:8px">${steps.map((s, i) => {
     const n = i + 1, done = allDone || n < l.step, cur = !allDone && n === l.step;
     const h = done ? hist.filter(x => x.includes(s.name)).pop() : '';
@@ -899,7 +908,7 @@ async function viewLab() {
   casesCache = r.cases;
   const steps = r.steps, total = steps.length;
   const warn = l => {
-    const a = daysTo(l.appt), d = daysTo(l.due);
+    const a = daysTo(labApptDate(l)), d = daysTo(l.due);
     const ready = ['กลับมาแล้ว', 'พร้อมใส่'].includes(l.status);
     if (!ready && a !== null && a <= 2) return a < 0 ? 'เลยนัดคนไข้แล้ว งานยังไม่พร้อม' : `อีก ${a} วันถึงนัดคนไข้ งานยังไม่พร้อม`;
     if (l.kind === 'นอก' && ['ส่งแล้ว', 'ส่งแก้'].includes(l.status) && d !== null && d < 0) return 'เลยวันนัดรับงานแล้ว';
@@ -908,26 +917,26 @@ async function viewLab() {
   const card = l => {
     const w = warn(l);
     let action = '';
-    const editable = l.kind === 'ในบ้าน' && l.status === 'กำลังทำ' && l.plan;
+    const editable = labOpen(l) && l.plan;
     if (editable) action = l.stepKind === 'ตรวจ' ? `<div class="labact"><button class="btn ghost small" data-act="fix">ขั้น "${esc(l.stepName)}" ไม่ผ่าน · ให้แก้</button></div>` : '';
-    else if (l.kind === 'ในบ้าน' && l.status === 'กำลังทำ' && l.mine) {
+    else if (labOpen(l) && l.mine) {
       if (l.stepKind === 'ตรวจ') action = `<div class="labact"><button class="btn small" data-act="pass">ผ่าน</button><button class="btn ghost small" data-act="fix">ให้แก้</button></div>`;
       else if (l.stepKind === 'เลือกวิธี') action = `<div class="labact"><button class="btn small" data-act="done" data-method="มิลลิ่ง">มิลลิ่งเสร็จ</button><button class="btn small" data-act="done" data-method="3D print">3D print เสร็จ</button></div>`;
       else action = `<div class="labact"><button class="btn small" data-act="done">${esc(l.stepName)} เสร็จ</button></div>`;
     }
     if (l.kind === 'นอก' && ['ส่งแล้ว', 'ส่งแก้'].includes(l.status)) action = `<div class="labact"><button class="btn small" data-act="receive">รับงานกลับ</button></div>`;
     if (['กลับมาแล้ว', 'พร้อมใส่'].includes(l.status)) action = `<div class="labact"><button class="btn small" data-act="fitted">ใส่ให้คนไข้แล้ว</button>${l.kind === 'นอก' ? '<button class="btn ghost small" data-act="redo">ส่งแก้</button>' : ''}</div>`;
-    const progress = l.kind === 'ในบ้าน' && l.status === 'กำลังทำ'
-      ? `ขั้น ${l.step}/${l.total || total}: ${esc(l.stepName)} (${esc(l.stepWho)})` : esc(l.status);
+    const progress = labOpen(l)
+      ? `${l.status === 'ส่งแล้ว' && !l.ack ? 'รอกดรับงาน · ' : ''}ขั้น ${l.step}/${l.total || total}: ${esc(l.stepName)} (${esc(l.stepWho)})` : esc(l.status);
     return `<div class="card labcard" data-lab="${esc(l.id)}" data-step="${l.step}" id="lab-${esc(l.id)}">
       <div class="t">${esc(l.caseName)} · ${esc(l.work)}</div>${l.casePhoto ? `<a class="s" href="${esc(l.casePhoto)}" target="_blank" rel="noopener">📷 รูปเคส (NAS) ดูเคส/เลือกสี</a>` : ''}${l.casePath ? `<div class="s">📁 DS file: <b>${esc(l.casePath)}</b> <button type="button" class="btn ghost small" data-copy="${esc(l.casePath)}">คัดลอก</button></div>` : ''}
       <div class="s">${esc(l.kind === 'ในบ้าน' ? 'แล็บในบ้าน' : l.lab)} · ${progress}</div>${labDesignHtml(l)}${editable ? `<div class="lp" data-lp="${esc(l.id)}"></div>` : labStepsHtml(l, steps)}
-      <div class="s">${l.appt ? 'นัดคนไข้ ' + fmtDate(l.appt) : 'ยังไม่นัดคนไข้'}${l.due ? ' · นัดรับ ' + fmtDate(l.due) : ''}${l.fee ? ' · ' + baht(l.fee) + ' บาท' : l.est ? ' · ประมาณ ' + baht(l.est) + ' บาท' : ''}</div>
-      ${w ? `<div class="s bad">${esc(w)}</div>` : ''}
+      <div class="s">${esc(labApptText(l))}${l.due ? ' · นัดรับ ' + fmtDate(l.due) : ''}${l.fee ? ' · ' + baht(l.fee) + ' บาท' : l.est ? ' · ประมาณ ' + baht(l.est) + ' บาท' : ''}</div>
+      ${w ? `<div class="s bad">${esc(w)}</div>` : ''}${labNoteMiss(l).map(x => `<div class="s bad">${esc(x)}</div>`).join('')}
       ${l.needFee ? `<div class="labact"><button class="btn small" data-act="fee">ใส่ค่าแล็บ</button>${l.photo ? ` <a class="s" href="${esc(l.photo)}" target="_blank" rel="noopener">ดูใบส่งงาน</a>` : ''}</div>` : ''}
       <button type="button" class="btn ghost small" data-lab-photos="${esc(l.id)}">รูปงานแล็บ / แนบรูป</button>${action}<div class="labform"></div></div>`;
   };
-  const mine = r.labs.filter(l => l.kind === 'ในบ้าน' && l.status === 'กำลังทำ' && (me.role === 'owner' ? l.stepWho === 'หมอ' : l.mine));
+  const mine = r.labs.filter(l => labOpen(l) && (me.role === 'owner' ? l.stepWho === 'หมอ' : l.mine));
   app.innerHTML = `
     <div id="m"></div>
     <details class="card" id="newLab"><summary class="t" style="cursor:pointer">+ ส่งงานแล็บใหม่</summary>
@@ -942,7 +951,7 @@ async function viewLab() {
           <div id="nlItemBox" hidden><label for="nlItem">รายการตามใบราคาแล็บ</label><select id="nlItem"></select>
           <label for="nlQty">จำนวน</label><input id="nlQty" type="number" min="1" step="1" value="1" inputmode="numeric"></div>
           <label for="nlDue">แล็บนัดส่งกลับ</label><input id="nlDue" type="date"></div>
-        <label for="nlWork">งาน</label><input id="nlWork" required placeholder="เช่น ครอบฟัน zirconia #36">
+        <label for="nlWork">งาน</label><input id="nlWork" placeholder="เช่น ครอบฟัน zirconia #36">
         <label for="nlAppt">นัดคนไข้มาใส่</label><input id="nlAppt" type="date">
         <button class="btn" type="submit" style="width:100%;margin-top:12px">บันทึกส่งงาน</button>
       </form>
@@ -969,12 +978,11 @@ async function viewLab() {
   document.getElementById('nl').onsubmit = async ev => {
     ev.preventDefault();
     const b = ev.target.querySelector('button[type=submit]'); b.disabled = true;
-    if (kindSel.value === 'นอก' && !nlLab.value.trim()) { b.disabled = false; return flash('เลือกแล็บ'); }
     const res = await api('labCreate', {caseId: nlCase.value, kind: kindSel.value, lab: nlLab.value, due: nlDue.value, work: nlWork.value, appt: nlAppt.value,
       item: kindSel.value === 'นอก' && !nlItemBox.hidden ? nlItem.value : '', qty: +nlQty.value || 1})
       .catch(e => ({ok:false, error:e.message}));
     if (!res.ok) { b.disabled = false; return flash(errMsg(res)); }
-    await viewLab(); flash('บันทึกส่งงานแล็บแล้ว', true);
+    await viewLab(); flash('บันทึกส่งงานแล็บแล้ว' + labMiss(res), true);
   };
 
   // v19e: ติ๊กได้หลายขั้น · เพิ่ม/แก้/ลบขั้น · บันทึกครั้งเดียวต่องาน
@@ -1004,7 +1012,7 @@ async function viewLab() {
           <select data-lpap aria-label="ใส่ต่อจาก">${P.map((s, i) => `<option value="${i + 1}" ${i === (cur < 0 ? P.length - 1 : cur) ? 'selected' : ''}>ต่อจากขั้น ${i + 1}</option>`).join('')}<option value="0">ไว้ขั้นแรก</option></select><button type="button" class="btn ghost small" data-lpa>เพิ่ม</button></div></details>
         <button type="button" class="btn small" data-lps style="width:100%;margin-top:6px" ${changed() ? '' : 'disabled'}>${changed() ? 'บันทึกขั้นงานแล็บ' : 'ติ๊กขั้นที่เสร็จ (ได้หลายขั้น) แล้วกดบันทึก'}</button>`;
       host.querySelectorAll('[data-lpd]').forEach(cb => cb.onchange = () => { const i = +cb.dataset.lpd;
-        if (cb.checked && P[i].k === 'ตรวจ' && /ดีไซน์|design/i.test(P[i].n) && !(l.designs || []).length) { cb.checked = false; return flash('แนบดีไซน์สุดท้าย (STL + รูป + สเปก) ก่อน จึงจะติ๊กผ่านได้'); }
+        if (cb.checked && me.role !== 'owner' && P[i].k === 'ตรวจ' && /ดีไซน์|design/i.test(P[i].n) && !(l.designs || []).length) { cb.checked = false; return flash('ยังไม่มีดีไซน์ ขั้นนี้ต้องให้หมอกดผ่านเอง · ขั้นอื่นติ๊กและบันทึกได้ตามปกติ'); }
         P[i].d = cb.checked; if (!cb.checked) { P[i].m = ''; P[i].chk = false; P[i].cl = []; } render(); });
       host.querySelectorAll('[data-lpc]').forEach(cb => cb.onchange = () => { const [i, k] = cb.dataset.lpc.split('|'); const s2 = P[+i]; s2.cl = s2.cl || []; cb.checked ? s2.cl.push(k) : s2.cl.splice(s2.cl.indexOf(k), 1); s2.chk = s2.cl.length === 4; });
       host.querySelectorAll('[data-lpm]').forEach(el => el.onchange = () => { P[+el.dataset.lpm].m = el.value; render(); });
@@ -1016,13 +1024,11 @@ async function viewLab() {
         if (P.some(x => x.n === n)) return flash('มีขั้นชื่อนี้แล้ว');
         P.splice(+host.querySelector('[data-lpap]').value, 0, {id: 'n' + Date.now(), n, w: host.querySelector('[data-lpaw]').value, k: 'ทำ', d: false}); render(); };
       host.querySelector('[data-lps]').onclick = async ev => {
-        if (P.some(x => x.k === 'เลือกวิธี' && x.d && !x.m)) return flash('เลือกวิธีด้วย (มิลลิ่ง / 3D print)');
-        if ((l.designs || []).length && P.some(x => x.k === 'เลือกวิธี' && x.d && !(l.plan.find(o => o.id === x.id) || {}).d && !x.chk)) return flash('ติ๊กเช็ก ซี่ / ความยาว / สี / วัสดุ ให้ครบ 4 ข้อก่อน milling/print');
         if (new Set(P.map(x => x.n)).size !== P.length) return flash('มีชื่อขั้นซ้ำกัน แก้ชื่อก่อน');
         ev.target.disabled = true; ev.target.textContent = 'กำลังบันทึก…';
         const res = await api('labPlanSave', {id: l.id, steps: P.map(x => ({id: x.id, n: x.n, w: x.w, k: x.k, b: x.b, d: x.d, m: x.m || '', chk: !!x.chk}))}).catch(e => ({ok: false, error: e.message}));
         if (!res.ok) { render(); return flash(errMsg(res)); }
-        openLabId = l.id; await viewLab(); flash(res.done ? 'ครบทุกขั้นแล้ว · งานพร้อมใส่' : 'บันทึกขั้นงานแล็บแล้ว', true);
+        openLabId = l.id; await viewLab(); flash((res.done ? 'ครบทุกขั้นแล้ว · งานพร้อมใส่' : 'บันทึกขั้นงานแล็บแล้ว') + labMiss(res), true);
       };
     };
     render();
@@ -1031,31 +1037,31 @@ async function viewLab() {
   app.querySelectorAll('.labcard').forEach(cardEl => {
     const id = cardEl.dataset.lab, step = cardEl.dataset.step, box = cardEl.querySelector('.labform');
     const lk = cardEl.querySelector('[data-lack]');
-    if (lk) lk.onclick = async () => { lk.disabled = true; const res = await api('labAck', {id}).catch(e => ({ok: false, error: e.message})); if (!res.ok) { lk.disabled = false; return flash(errMsg(res)); } openLabId = id; await viewLab(); flash('รับทราบแล้ว', true); };
+    if (lk) lk.onclick = async () => { lk.disabled = true; const res = await api('labAck', {id}).catch(e => ({ok: false, error: e.message})); if (!res.ok) { lk.disabled = false; return flash(errMsg(res)); } openLabId = id; await viewLab(); flash('รับงานแล้ว · ขึ้นในแอปด้วย', true); };
     const ld = cardEl.querySelector('[data-ldes]');
     if (ld) ld.onclick = () => {
       const db = cardEl.querySelector('.ldesBox'); if (db.innerHTML) { db.innerHTML = ''; return; }
       const last = (r.labs.find(x => x.id === id).designs || []).slice(-1)[0] || {};
       db.innerHTML = `<form style="margin-top:6px">
-        <label>ไฟล์ STL ดีไซน์สุดท้าย</label><input type="file" class="dsStl" accept=".stl,model/stl,application/sla,application/octet-stream" required>
-        <label>รูปหน้าจอดีไซน์ (เห็นตัวเลขความยาว)</label><input type="file" class="dsImg" accept="image/*" required>
+        <label>ไฟล์ STL ดีไซน์สุดท้าย</label><input type="file" class="dsStl" accept=".stl,model/stl,application/sla,application/octet-stream">
+        <label>รูปหน้าจอดีไซน์ (เห็นตัวเลขความยาว)</label><input type="file" class="dsImg" accept="image/*">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">
-          <div><label>ซี่</label><input class="dsT" required value="${esc(last.tooth || '')}"></div><div><label>ความยาว</label><input class="dsL" required placeholder="เช่น 10.5 มม." value="${esc(last.length || '')}"></div>
-          <div><label>สี</label><input class="dsS" required placeholder="เช่น A2" value="${esc(last.shade || '')}"></div><div><label>วัสดุ</label><input class="dsM" required placeholder="เช่น Zirconia" value="${esc(last.material || '')}"></div></div>
+          <div><label>ซี่</label><input class="dsT" value="${esc(last.tooth || '')}"></div><div><label>ความยาว</label><input class="dsL" placeholder="เช่น 10.5 มม." value="${esc(last.length || '')}"></div>
+          <div><label>สี</label><input class="dsS" placeholder="เช่น A2" value="${esc(last.shade || '')}"></div><div><label>วัสดุ</label><input class="dsM" placeholder="เช่น Zirconia" value="${esc(last.material || '')}"></div></div>
         <label>หมายเหตุ (ถ้ามี)</label><input class="dsN">
         <button class="btn small" type="submit" style="width:100%;margin-top:8px">บันทึกดีไซน์ ${last.v ? 'v' + (last.v + 1) + ' (v' + last.v + ' จะถูกยกเลิก)' : 'v1'}</button></form>`;
       db.querySelector('form').onsubmit = async ev => {
         ev.preventDefault(); const q = c => db.querySelector(c);
         const sf = q('.dsStl').files[0], imf = q('.dsImg').files[0];
-        if (!sf || !imf) return flash('แนบทั้งไฟล์ STL และรูปหน้าจอ');
-        if (sf.size > 20 * 1024 * 1024) return flash('ไฟล์ STL ใหญ่เกิน 20 MB');
+        if (!sf && !imf) return flash('แนบไฟล์ STL หรือรูปหน้าจออย่างน้อย 1 อย่าง');
+        if (sf && sf.size > 20 * 1024 * 1024) return flash('ไฟล์ STL ใหญ่เกิน 20 MB');
         const sb = db.querySelector('button'); sb.disabled = true; sb.textContent = 'กำลังอัปโหลด…';
         try {
-          const stl = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('อ่านไฟล์ STL ไม่ได้')); fr.readAsDataURL(sf); });
-          const img = await shrinkImage(imf, 2000);
+          const stl = !sf ? '' : await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('อ่านไฟล์ STL ไม่ได้')); fr.readAsDataURL(sf); });
+          const img = !imf ? '' : await shrinkImage(imf, 2000);
           const res = await api('labDesign', {id, stl, img, tooth: q('.dsT').value, length: q('.dsL').value, shade: q('.dsS').value, material: q('.dsM').value, note: q('.dsN').value}).catch(e => ({ok: false, error: e.message}));
-          if (!res.ok) throw new Error({need_spec: 'กรอก ซี่ ความยาว สี วัสดุ ให้ครบ', need_stl: 'แนบไฟล์ STL', need_design_img: 'แนบรูปหน้าจอดีไซน์', bad_file: 'ไฟล์เสีย ลองใหม่'}[res.error] || errMsg(res));
-          openLabId = id; await viewLab(); flash('บันทึกดีไซน์ v' + res.v + ' แล้ว · แจ้งช่างให้กดรับทราบแล้ว', true);
+          if (!res.ok) throw new Error({need_spec: 'กรอก ซี่ ความยาว สี วัสดุ ให้ครบ', need_stl: 'แนบไฟล์ STL', need_design_img: 'แนบไฟล์ STL หรือรูปหน้าจออย่างน้อย 1 อย่าง', bad_file: 'ไฟล์เสีย ลองใหม่'}[res.error] || errMsg(res));
+          openLabId = id; await viewLab(); flash('บันทึกดีไซน์ v' + res.v + ' แล้ว · รอช่างกดรับ' + labMiss(res), true);
         } catch (e) { sb.disabled = false; sb.textContent = 'บันทึกดีไซน์'; flash(e.message); }
       };
     };
@@ -1089,11 +1095,10 @@ async function viewLab() {
         box.querySelector('form').onsubmit = async ev => { ev.preventDefault();
           const file = box.querySelector('.rcPhoto').files[0];
           const feeEl = box.querySelector('.rcFee');
-          if (!file && !(feeEl && feeEl.value)) return flash('ถ่ายรูปใบส่งงานก่อนกดรับงาน');
           const sb = box.querySelector('button'); sb.disabled = true; sb.textContent = file ? 'กำลังส่งรูป…' : 'กำลังบันทึก…';
           let photo = '';
           try { if (file) photo = await shrinkImage(file); } catch (e) { sb.disabled = false; sb.textContent = 'รับงานแล้ว'; return flash(e.message); }
-          done({action: 'labReceive', fee: feeEl ? feeEl.value : '', photo}, res => 'รับงานกลับแล้ว' + (res.billed ? ' · ใบส่งงานเข้าเจ้าหนี้แล้ว (รอวางบิล)' : res.waitFee ? ' · อ่านยอดจากใบไม่ได้ หมอจะใส่ค่าแล็บเอง' : ''));
+          done({action: 'labReceive', fee: feeEl ? feeEl.value : '', photo}, res => 'รับงานกลับแล้ว' + (res.billed ? ' · ใบส่งงานเข้าเจ้าหนี้แล้ว (รอวางบิล)' : res.waitFee ? ' · ยังไม่มียอด หมอจะใส่ค่าแล็บเอง' : '') + labMiss(res));
         };
       }
     });
@@ -3480,7 +3485,7 @@ async function viewSmaHome() {
     document.getElementById('smaCountCases').textContent = String(lab ? ls.length : cs.length);
     document.getElementById('smaCountTasks').textContent = String(ts.length);
     const caseRows = cs.slice(0,3).map(c => `<div class="row"><div class="grow"><div class="t">${esc(c.dn ? c.dn + ' ' : '')}${esc(c.name)} · ${esc(c.work)}</div><div class="s">${esc(c.status)}</div>${(c.why || []).slice(0,2).map(w => '<div class="s warn">' + esc(w) + '</div>').join('')}</div><button class="btn ghost small" type="button" data-sma-case="${esc(c.id)}">เปิด</button></div>`).join('');
-    const labRows = ls.slice(0,4).map(l => `<div class="row"><div class="grow"><div class="t">${esc(l.stepName)}</div><div class="s">${esc(l.caseName)} · ${esc(l.work)}</div><div class="s">ขั้น ${esc(l.step)}/${esc(l.total)}${l.appt ? ' · นัดใส่งาน ' + fmtDate(l.appt) : ''}</div></div><button class="btn ghost small" type="button" data-sma-lab="${esc(l.id)}">เปิด</button></div>`).join('');
+    const labRows = ls.slice(0,4).map(l => `<div class="row"><div class="grow"><div class="t">${esc(l.stepName)}</div><div class="s">${esc(l.caseName)} · ${esc(l.work)}</div><div class="s">ขั้น ${esc(l.step)}/${esc(l.total)}${labApptDate(l) ? ' · ' + esc(labApptText(l)) : ''}</div></div><button class="btn ghost small" type="button" data-sma-lab="${esc(l.id)}">เปิด</button></div>`).join('');
     const taskRows = ts.slice(0,3).map(t => `<div class="row"><div class="grow"><div class="t">${esc(t['ชื่องาน'])}</div><div class="s">${t['กำหนดเสร็จ'] ? 'กำหนด ' + fmtDate(t['กำหนดเสร็จ']) : 'งานที่ได้รับมอบหมาย'}</div></div></div>`).join('');
     box.innerHTML = (labRows ? '<div class="sma-menu-title">งานแล็บรอฉัน</div><div class="list">' + labRows + '</div>' : '') + (caseRows ? '<div class="sma-menu-title">เคสที่ต้องทำ / ต้องตาม</div><div class="list">' + caseRows + '</div>' : '') + (taskRows ? '<div class="sma-menu-title">งานทั่วไป</div><div class="list">' + taskRows + '</div>' : '') || '<div class="card">ไม่มีงานค้างของฉัน</div>';
     box.insertAdjacentHTML('beforeend', '<button class="btn ghost small" type="button" data-sma-page="mytasks">ดูงานของฉันทั้งหมด</button>');
