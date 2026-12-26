@@ -547,6 +547,17 @@ function stockCatOf(i) {
   if (parts.length >= 3 && (parts[1] === 'วัสดุ' || parts[1] === 'อุปกรณ์')) return parts[2];
   return parts[0] || 'ยังไม่จัดหมวด';
 }
+// รากเทียม: ยี่ห้อก่อน แล้ว Neobiotech แยก Bone/Tissue (หมอสั่ง 26 ธ.ค. 2026) · แยกตอนแสดงผลจากชื่อ/รหัส ไม่แก้เส้นทางในชีต · กติกาเดียวกับ implantparts.js ในแอป
+const IMPLANT_PATH = ['งานศัลยกรรม', 'วัสดุ', 'รากเทียม'];
+const NEO_PATH = [...IMPLANT_PATH, 'Neobiotech'].join(SEP);
+const NEO_LEVELS = [['bone', 'Bone Level (IS)'], ['tissue', 'Tissue Level (IT-III)'], ['other', 'อะไหล่ที่ไม่ระบุรุ่น']];
+let stockLvl = '';
+function neoLevel(i) {
+  const n = String(i['ชื่อสินค้า'] || ''), codes = (n.match(/\(([^)]*)\)/g) || []).map(x => x.slice(1));
+  if (/^(Neo )?IT\b/.test(n) || codes.some(c => /^IT/.test(c))) return 'tissue';
+  if (/^(Neo )?IS\b/.test(n) || codes.some(c => /^B?IS/.test(c))) return 'bone';
+  return 'other';
+}
 function renderStock(q) {
   const P = stockPath, cur = P.join(SEP);
   const fmtUp = u => u ? 'อัปเดต ' + fmtDate(String(u).slice(0, 10)) : '';
@@ -613,9 +624,23 @@ function renderStock(q) {
     const here = stockItems.filter(i => i.path === cur);
     crumbs = `<div class="cats" style="margin:8px 0;align-items:center;flex-wrap:wrap;overflow:visible"><button type="button" data-up="0" aria-pressed="${!P.length}">ทุกงาน</button>${P.map((x, k) => `<button type="button" data-up="${k + 1}" aria-pressed="${k === P.length - 1}">${esc(x)}</button>`).join('')}<button type="button" id="plus" aria-label="เพิ่มในชั้นนี้" style="font-weight:700">＋</button></div>
       <div id="addBox"></div>`;
+    const isNeo = cur === NEO_PATH && !stockSel;
+    if (!isNeo) stockLvl = '';
+    const lvlName = (NEO_LEVELS.find(x => x[0] === stockLvl) || [])[1];
+    if (lvlName) crumbs = crumbs.replace('<button type="button" id="plus"', `<button type="button" aria-pressed="true">${esc(lvlName)}</button><button type="button" id="plus"`);
     const selBtn = here.length > 1 || stockSel ? `<div style="display:flex;justify-content:flex-end;margin:6px 0"><button type="button" class="btn ghost small" id="selMode">${stockSel ? 'เลิกเลือก' : '☑ เลือกหลายรายการ (ย้ายกลุ่ม)'}</button></div>` : '';
     body = (kidList.length && !stockSel ? `<div class="list">${kidList.map(tile).join('')}</div>` : '') + (here.length ? selBtn + `<div class="list">${here.map(row).join('')}</div>` : '')
       + (!kidList.length && !here.length ? '<div class="card s">ยังไม่มีของในกลุ่มนี้ · กด ＋ เพื่อเพิ่ม</div>' : '');
+    if (isNeo && lvlName) {
+      const subs = {};
+      under(cur).filter(i => neoLevel(i) === stockLvl).forEach(i => { const g = i.path.slice(cur.length + SEP.length) || 'ทั่วไป'; (subs[g] = subs[g] || []).push(i); });
+      const names = Object.keys(subs).sort((a, b) => (b === 'รากเทียม') - (a === 'รากเทียม') || a.localeCompare(b, 'th'));
+      body = names.map(g => `<div class="t" style="margin-top:10px">${esc(g)} (${subs[g].length})</div><div class="list">${subs[g].map(row).join('')}</div>`).join('') || '<div class="card s">ยังไม่มีของรุ่นนี้</div>';
+    } else if (isNeo) {
+      body = `<div class="list">${NEO_LEVELS.map(([k, t]) => { const list = under(cur).filter(i => neoLevel(i) === k), low = list.filter(i => stockState(i).low).length, exp = list.filter(i => stockState(i).expSoon).length;
+        return k === 'other' && !list.length ? '' : `<div class="row" data-lvl="${k}" style="cursor:pointer"><div class="grow"><div class="t">${esc(t)}</div><div class="s">${list.length} รายการ${low ? ` · <span class="warn">ใกล้หมด ${low}</span>` : ''}${exp ? ` · <span class="bad">ใกล้หมดอายุ ${exp}</span>` : ''}</div></div><span class="s" style="padding:0 6px">›</span></div>`; }).join('')}</div>
+        <details style="margin-top:10px"><summary class="s" style="cursor:pointer">จัดการกลุ่มย่อยเดิม</summary>${body}</details>`;
+    }
   }
   const dep = document.getElementById('depHost');
   // กล่องแดง: อุปกรณ์เสีย/รอซ่อม (ในกลุ่มที่เปิดอยู่ · ชั้นบนสุด = ทั้งหมด)
@@ -649,10 +674,14 @@ function renderStock(q) {
   if (dep) app.appendChild(dep);
   const qi = document.getElementById('q');
   qi.oninput = () => { const v = qi.value; renderStock(v); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(v.length, v.length); };
-  app.querySelectorAll('[data-go]').forEach(el => el.onclick = () => { stockPath = [...P, el.dataset.go]; stockEdit = ''; stockSel = null; renderStock(''); scrollTo(0, 0); });
+  app.querySelectorAll('[data-lvl]').forEach(el => el.onclick = () => { stockLvl = el.dataset.lvl; stockEdit = ''; renderStock(''); scrollTo(0, 0); });
+  app.querySelectorAll('[data-go]').forEach(el => el.onclick = () => { stockLvl = ''; stockPath = !P.length && el.dataset.go === 'รากเทียม' && !under('รากเทียม').length ? [...IMPLANT_PATH] : [...P, el.dataset.go]; stockEdit = ''; stockSel = null; renderStock(''); scrollTo(0, 0); });
   app.querySelectorAll('[data-smode]').forEach(b => b.onclick = () => { stockMode = b.dataset.smode; stockCatSel = ''; stockEdit = ''; stockSel = null; renderStock(''); scrollTo(0, 0); });
-  app.querySelectorAll('[data-catsel]').forEach(el => el.onclick = () => { stockCatSel = el.dataset.catsel; stockEdit = ''; renderStock(''); scrollTo(0, 0); });
-  app.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { stockPath = P.slice(0, +b.dataset.up); stockEdit = ''; stockSel = null; renderStock(''); });
+  app.querySelectorAll('[data-catsel]').forEach(el => el.onclick = () => { stockEdit = '';
+    // หมวดรากเทียม: เปิดเป็นยี่ห้อก่อน
+    if (el.dataset.catsel === 'รากเทียม' && stockItems.every(i => stockCatOf(i) !== 'รากเทียม' || i.path.startsWith(IMPLANT_PATH.join(SEP)))) { stockMode = 'job'; stockCatSel = ''; stockLvl = ''; stockPath = [...IMPLANT_PATH]; }
+    else stockCatSel = el.dataset.catsel; renderStock(''); scrollTo(0, 0); });
+  app.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { stockLvl = ''; stockPath = P.slice(0, +b.dataset.up); stockEdit = ''; stockSel = null; renderStock(''); });
   app.querySelectorAll('button[data-code]').forEach(b => b.onclick = () => moveForm(b));
   app.querySelectorAll('[data-tobuy]').forEach(b => b.onclick = () => toBuyQuick(b));
   app.querySelectorAll('[data-iedit]').forEach(b => b.onclick = () => { stockEdit = stockEdit === 'i:' + b.dataset.iedit ? '' : 'i:' + b.dataset.iedit; renderStock(q); });
