@@ -200,7 +200,7 @@ function pageFromUrl() {
 let START_PAGE = pageFromUrl();
 // ลิงก์รายเคสจาก LINE: ?page=retainer&case=2612-082&a=yes|no (อ่านครั้งเดียวตอนเปิด)
 let RET_LINK = (() => { const q = new URLSearchParams(location.search), st = new URLSearchParams((q.get('liff.state') || '').replace(/^[^?]*\?/, '')); const g = k => q.get(k) || st.get(k) || '';
-  return {id: (g('case').match(/^\d{4}-\d{3,}$/) || [''])[0], a: g('a')}; })();
+  return {id: (g('case').match(/^\d{4}-\d{3,}$/) || [''])[0], a: g('a'), lab: (g('id').match(/^LB[\w]+$/) || [''])[0], q: g('q')}; })();
 // v49 ลิงก์จากแจ้งเตือนคำขอนัด: ?page=appt&req=RQ261105-01
 function reqFromUrl() {
   const sp = new URLSearchParams(location.search);
@@ -311,7 +311,7 @@ function route(refresh) {
   smaDock(page);
   const keepY = refresh ? window.scrollY : 0;   // v68 โหลดใหม่เบื้องหลัง = อยู่ตำแหน่งเดิม ไม่เด้งขึ้นบน
   if (!refresh) window.scrollTo(0,0);
-  const shown = ({chat:viewSmaChat, labio:viewSmaLabIO, approvals:viewSmaApprovals, labin:()=>snapForm('labin'), labout:()=>snapForm('labout'), buyin:()=>snapForm('buyin'), sell:()=>snapForm('sell'), newappt:viewSmaNewAppt, buyapproval:()=>viewSmaApproval('buy'), teamapproval:()=>viewSmaApproval('team'), labstock:viewSmaLabStock, labphotos:viewSmaLabPhotos, tasks: viewSmaHome, mytasks: viewTasks, more: viewSmaMore, labfit: viewSmaLabFits, retainer: viewSmaRetainers, recall: viewSmaRecall, stock: viewStock, team: viewTeam, cases: viewCases2, lab: viewLab, buy: viewBuy, daily: () => viewDaily2(), linelink: () => viewLineLink(), checklist: () => viewChecklist(), appt: () => viewAppt(), cap: () => { if (!refresh) capOpen = ''; return viewCapture(); }, pay: () => viewPay(), payroll: () => viewPayroll(), df: () => viewDF()}[page] || soon)(page);
+  const shown = ({chat:viewSmaChat, labio:viewSmaLabIO, approvals:viewSmaApprovals, labin:()=>snapForm('labin'), labout:()=>snapForm('labout'), buyin:()=>snapForm('buyin'), sell:()=>snapForm('sell'), newappt:viewSmaNewAppt, buyapproval:()=>viewSmaApproval('buy'), teamapproval:()=>viewSmaApproval('team'), labstock:viewSmaLabStock, labphotos:viewSmaLabPhotos, tasks: viewSmaHome, mytasks: viewTasks, more: viewSmaMore, labfit: viewSmaLabFits, retainer: viewSmaRetainers, labask: viewSmaLabAsk, recall: viewSmaRecall, stock: viewStock, team: viewTeam, cases: viewCases2, lab: viewLab, buy: viewBuy, daily: () => viewDaily2(), linelink: () => viewLineLink(), checklist: () => viewChecklist(), appt: () => viewAppt(), cap: () => { if (!refresh) capOpen = ''; return viewCapture(); }, pay: () => viewPay(), payroll: () => viewPayroll(), df: () => viewDF()}[page] || soon)(page);
   if (refresh && keepY) Promise.resolve(shown).then(() => window.scrollTo(0, keepY)).catch(() => {});
   if (page === 'appt' || page === 'cases') bgCalSync(page);
 }
@@ -3613,6 +3613,48 @@ async function viewSmaRetainers() {
     if (one && RET_LINK.a) { const a = RET_LINK.a; RET_LINK.a = ''; const b = el.querySelector(a === 'yes' ? '[data-ret-yes]' : a === 'no' && !asked.includes(l.id) ? '[data-ret-no]' : 'none'); if (b) b.click(); }
   });
 }
+// ถามงานแล็บค้างทีละงานจาก LINE (หมอสั่ง 28 ธ.ค. 69): ?page=labask&id=LB... เปิดแล้วเจองานนั้นกับปุ่มตอบทันที
+// คำถามมาจากสถานะงานตอนเปิด · ตอบ "แล้ว" ใช้คำสั่งเดิมของหน้างานแล็บ · ตอบ "ยัง" จดใน CaseLog
+// q=... = คำถามที่จดคำตอบอย่างเดียว ไม่เปลี่ยนสถานะงานแล็บ
+const LAB_ASK = {appt: {t: 'นัดคนไข้มาใส่แล้วหรือยัง?', yes: 'นัดแล้ว', no: 'ยังไม่ได้นัด'}, aligner: {t: 'aligner มาถึงคลินิกแล้วหรือยัง?', yes: 'มาแล้ว', no: 'ยังไม่มา'}, here: {t: 'งานอยู่ที่คลินิก พร้อมใส่แล้วไหม?', yes: 'พร้อมแล้ว', no: 'ยังไม่มีงาน'}};
+async function viewSmaLabAsk() {
+  const id = RET_LINK.lab, end = t => { app.innerHTML = '<div id="m"></div><div class="card center">' + t + '</div>'; };
+  if (!id) return smaGo('lab');
+  app.innerHTML = '<div class="center">กำลังเปิดงาน…</div>';
+  const r = await call('labs');
+  if (!r.ok) return showError('เปิดงานนี้ไม่ได้: ' + r.error);
+  const l = (r.labs || []).find(x => x.id === id);
+  if (!l || /ยกเลิก/.test(l.status)) return end('งานนี้เรียบร้อยแล้ว ไม่มีอะไรค้าง');
+  const left = (l.plan || []).slice(Math.max(0, (l.step || 1) - 1));
+  const only = Object.prototype.hasOwnProperty.call(LAB_ASK, RET_LINK.q) ? RET_LINK.q : '';
+  const q = only ? {k: 'log', ...LAB_ASK[only]} : /กลับ(มา)?แล้ว|พร้อมใส่/.test(l.status) ? {k: 'fit', t: 'ใส่ให้คนไข้แล้วหรือยัง?', yes: 'ใส่แล้ว', no: 'ยังไม่ได้ใส่'}
+    : l.kind === 'ในบ้าน' ? {k: 'make', t: 'ทำเสร็จแล้วหรือยัง?', yes: 'ทำเสร็จแล้ว', no: 'ยังทำอยู่'}
+    : {k: 'back', t: 'งานกลับมาที่คลินิกแล้วหรือยัง?', yes: 'กลับมาแล้ว', no: 'ยังไม่กลับ'};
+  const direct = q.k !== 'make' || (l.status === 'กำลังทำ' && left.length && left.every(x => x.k === 'ทำ'));
+  const name = String(l.caseName || '').replace(/\d{9,}/g, ' ').replace(/\s+/g, ' ').trim() || l.caseId;
+  app.innerHTML = `<div id="m"></div><div class="card"><div class="t">${esc(name)}</div><div class="s">${esc(l.work)}</div><div class="s">${esc(l.kind === 'ในบ้าน' ? 'แล็บในบ้าน' : l.lab || 'ยังไม่ระบุแล็บ')} · ${esc(l.status)}${l.sent ? ' · ส่ง ' + esc(fmtDate(l.sent)) : ''}</div>
+    <div class="t" style="margin-top:10px">${q.t}</div><div data-la style="display:flex;gap:8px;margin-top:8px"></div></div>`;
+  const box = app.querySelector('[data-la]'), btn = (t, ghost, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (ghost ? ' ghost' : ''); b.style.flex = '1'; b.textContent = t; b.onclick = fn; box.append(b); };
+  const run = async (fn, okText) => {
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    const res = await fn().catch(e => ({ok: false, error: e.message}));
+    if (!res.ok) { box.querySelectorAll('button').forEach(b => b.disabled = false); return flash(res.error === 'step_changed' ? 'มีคนอัปเดตงานนี้ไปแล้ว เปิดลิงก์ใหม่อีกครั้ง' : 'บันทึกไม่สำเร็จ กดใหม่อีกครั้ง (' + res.error + ')'); }
+    end(okText);
+  };
+  const yes = async () => {
+    if (q.k === 'fit') return api('labStatus', {id, status: 'ใส่แล้ว'});
+    if (q.k === 'back') return api('labReceive', {id});
+    let step = l.step || 1, res = {ok: true};
+    for (let i = 0; i < left.length; i++) { res = await api('labStep', {id, step, decision: 'done', method: ''}); if (!res.ok || res.done) break; step = res.step; }
+    return res;
+  };
+  const note = (tag, ans) => api('caseLogAdd', {id: l.caseId, kind: 'อัปเดต', text: '[lab:' + id + '|' + tag + '] ' + q.t + ' ' + ans});
+  const ask = () => { box.innerHTML = '';
+    if (only) { btn(q.yes, false, () => run(() => note(only + '-yes', q.yes), 'จดแล้วว่า' + q.yes + ' ขอบคุณค่ะ')); btn(q.no, true, () => run(() => note(only + '-no', q.no), 'จดแล้วว่า' + q.no + ' ขอบคุณค่ะ')); return; }
+    btn(q.yes, false, () => { if (!direct) { openLabId = id; return smaGo('lab'); } box.innerHTML = ''; btn('ยืนยัน ' + q.yes, false, () => run(yes, 'บันทึกแล้ว ขอบคุณค่ะ')); btn('ย้อนกลับ', true, ask); });
+    btn(q.no, true, () => run(() => note('notyet', q.no), 'จดแล้วว่า' + q.no + ' ขอบคุณค่ะ')); };
+  ask();
+}
 async function viewSmaRecall() {
   app.innerHTML = '<div class="center">กำลังโหลดกลุ่มรีคอล…</div>';
   const r = await call('caseList',{all:true});
@@ -3638,7 +3680,7 @@ function smaRecordUse(key) {
 }
 
 // v59: role shortcuts and explicit rich-menu destinations.
-function smaPermission(page) {return ({more:'',linelink:'',mytasks:'tasks',recall:'cases',labfit:'lab',retainer:'lab',labstock:'stock',labphotos:'lab',buyapproval:'buy',teamapproval:'team',newappt:'appt',chat:'',approvals:'',labio:'lab',labin:'lab',labout:'lab',buyin:'cap',sell:'cap'})[page] ?? page;}
+function smaPermission(page) {return ({more:'',linelink:'',mytasks:'tasks',recall:'cases',labfit:'lab',retainer:'lab',labask:'lab',labstock:'stock',labphotos:'lab',buyapproval:'buy',teamapproval:'team',newappt:'appt',chat:'',approvals:'',labio:'lab',labin:'lab',labout:'lab',buyin:'cap',sell:'cap'})[page] ?? page;}
 function smaRoleMenu() {
   if(me.role==='owner')return [['checklist','☑','งานค้างของหมอ'],['approvals','✓','อนุมัติ ซื้อของ · ลา'],['daily','▤','เงินรายวัน / รับเงิน'],['lab','▧','แล็บรอหมอตรวจ'],['appt','▦','นัดหมาย'],['chat','✉','รวมแชท']];
   if(smaIsCounter())return [['chat','✉','รวมแชท'],['appt','▦','นัดหมาย'],['labio','▧','รับ-ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['daily','▤','สรุปยอดรายวัน'],['lab','▧','งานแล็บ']];
