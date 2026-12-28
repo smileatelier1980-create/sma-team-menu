@@ -308,7 +308,7 @@ function route(refresh) {
   smaDock(page);
   const keepY = refresh ? window.scrollY : 0;   // v68 โหลดใหม่เบื้องหลัง = อยู่ตำแหน่งเดิม ไม่เด้งขึ้นบน
   if (!refresh) window.scrollTo(0,0);
-  const shown = ({chat:viewSmaChat, labio:viewSmaLabIO, approvals:viewSmaApprovals, labin:()=>snapForm('labin'), labout:()=>snapForm('labout'), buyin:()=>snapForm('buyin'), sell:()=>snapForm('sell'), newappt:viewSmaNewAppt, buyapproval:()=>viewSmaApproval('buy'), teamapproval:()=>viewSmaApproval('team'), labstock:viewSmaLabStock, labphotos:viewSmaLabPhotos, tasks: viewSmaHome, mytasks: viewTasks, more: viewSmaMore, labfit: viewSmaLabFits, recall: viewSmaRecall, stock: viewStock, team: viewTeam, cases: viewCases2, lab: viewLab, buy: viewBuy, daily: () => viewDaily2(), linelink: () => viewLineLink(), checklist: () => viewChecklist(), appt: () => viewAppt(), cap: () => { if (!refresh) capOpen = ''; return viewCapture(); }, pay: () => viewPay(), payroll: () => viewPayroll(), df: () => viewDF()}[page] || soon)(page);
+  const shown = ({chat:viewSmaChat, labio:viewSmaLabIO, approvals:viewSmaApprovals, labin:()=>snapForm('labin'), labout:()=>snapForm('labout'), buyin:()=>snapForm('buyin'), sell:()=>snapForm('sell'), newappt:viewSmaNewAppt, buyapproval:()=>viewSmaApproval('buy'), teamapproval:()=>viewSmaApproval('team'), labstock:viewSmaLabStock, labphotos:viewSmaLabPhotos, tasks: viewSmaHome, mytasks: viewTasks, more: viewSmaMore, labfit: viewSmaLabFits, retainer: viewSmaRetainers, recall: viewSmaRecall, stock: viewStock, team: viewTeam, cases: viewCases2, lab: viewLab, buy: viewBuy, daily: () => viewDaily2(), linelink: () => viewLineLink(), checklist: () => viewChecklist(), appt: () => viewAppt(), cap: () => { if (!refresh) capOpen = ''; return viewCapture(); }, pay: () => viewPay(), payroll: () => viewPayroll(), df: () => viewDF()}[page] || soon)(page);
   if (refresh && keepY) Promise.resolve(shown).then(() => window.scrollTo(0, keepY)).catch(() => {});
   if (page === 'appt' || page === 'cases') bgCalSync(page);
 }
@@ -3557,6 +3557,56 @@ async function viewSmaLabFits() {
   app.innerHTML = '<div id="m"></div><div class="sma-subhead"><div><h2>วันนัดใส่งาน</h2><div class="s">นัดคนไข้ที่ผูกกับใบงานแล็บ</div></div></div><div class="sma-note">วันนัดจากใบงานเดิม · เช็กสถานะชิ้นงานให้พร้อมก่อนคนไข้มา</div>' + (list.length ? list.map(l => `<div class="card sma-fit"><div class="sma-subhead"><div class="t">${esc(l.appt)}</div><span class="pill">${esc(l.status)}</span></div><div class="t">${esc(l.caseName)} · ${esc(l.work)}</div><div class="s">${esc(l.kind === 'ในบ้าน' ? 'แล็บในบ้าน' : l.lab)}${l.stepName ? ' · ' + esc(l.stepName) : ''}${l.due ? ' · ส่งงาน ' + esc(l.due) : ''}</div><button class="btn ghost" type="button" data-fit-lab="${esc(l.id)}">เปิดใบงาน</button></div>`).join('') : '<div class="card">ยังไม่มีวันนัดใส่งานที่ผูกกับใบงานแล็บ</div>');
   app.querySelectorAll('[data-fit-lab]').forEach(b => b.onclick = () => { openLabId=b.dataset.fitLab; smaGo('lab'); });
 }
+// รีเทนเนอร์ที่ยังไม่ถึงมือคนไข้ (หมอสั่ง 28 ธ.ค. 69) · เปิดตรงจาก LINE ด้วย ?page=retainer
+// ส่งให้คนไข้แล้ว = ปิดขั้น "ส่งรีเทนเนอร์" ของเคส + งานแล็บเป็น "ใส่แล้ว" · ยังไม่ได้ส่ง = จดใน CaseLog แล้วค้างในคิว วันถัดไปถามใหม่
+const RET_RE = /รีเทนเนอร์|retainer/i;
+const retAskedKey = () => 'sma_ret_' + todayISO();
+const retAsked = () => { try { return JSON.parse(localStorage.getItem(retAskedKey()) || '[]'); } catch (e) { return []; } };
+async function viewSmaRetainers() {
+  app.innerHTML = '<div class="center">กำลังโหลดรีเทนเนอร์ที่รอส่ง…</div>';
+  const r = await call('labs');
+  if (!r.ok) return showError('โหลดรายการรีเทนเนอร์ไม่ได้: ' + r.error);
+  const asked = retAsked();
+  const list = (r.labs || []).filter(l => RET_RE.test(l.work) && !/ใส่แล้ว|ยกเลิก/.test(l.status)).sort((a, b) => asked.includes(a.id) - asked.includes(b.id) || String(a.id).localeCompare(String(b.id)));
+  const card = l => {
+    const name = String(l.caseName || '').replace(/\d{9,}/g, ' ').replace(/\s+/g, ' ').trim() || l.caseId;
+    const imp = (String(l.work).match(/พิมพ์ปาก\s*(\d{1,2}\s*[ก-๙.]+\s*\d{2,4})/) || [])[1];
+    const lab = l.kind === 'ในบ้าน' ? 'แล็บในบ้าน' : l.lab;
+    const where = l.status === 'รอส่ง' || !lab ? 'ยังไม่ได้ส่งแล็บ' : 'อยู่ที่ ' + lab;
+    return `<div class="card" data-ret="${esc(l.id)}"><div class="sma-subhead"><div class="t">${esc(name)}</div>${asked.includes(l.id) ? '<span class="pill">ยังไม่ได้ส่ง · พรุ่งนี้ถามใหม่</span>' : ''}</div>
+      <div class="s">เคส ${esc(l.caseId)} · ${esc(l.caseWork)}</div><div class="s">${esc(where)}${imp ? ' · พิมพ์ปาก ' + esc(imp) : ''}</div>
+      <div class="t" style="margin-top:8px">ส่งรีเทนเนอร์ให้คนไข้แล้วหรือยัง?</div>
+      <div data-ret-btns style="display:flex;gap:8px;margin-top:8px"><button class="btn" type="button" data-ret-yes style="flex:1">ส่งให้คนไข้แล้ว</button><button class="btn ghost" type="button" data-ret-no style="flex:1">ยังไม่ได้ส่ง</button></div></div>`;
+  };
+  app.innerHTML = '<div id="m"></div><div class="sma-subhead"><div><h2>รีเทนเนอร์รอส่งให้คนไข้</h2><div class="s">' + list.length + ' เคส · ตอบทีละเคส</div></div></div>' + (list.map(card).join('') || '<div class="card center">ไม่มีรีเทนเนอร์ค้างส่ง</div>');
+  app.querySelectorAll('[data-ret]').forEach(el => {
+    const l = list.find(x => x.id === el.dataset.ret), box = el.querySelector('[data-ret-btns]');
+    const run = async (fn, okText) => {
+      el.querySelectorAll('button').forEach(b => b.disabled = true);
+      const res = await fn().catch(e => ({ok: false, error: e.message}));
+      if (!res.ok) { el.querySelectorAll('button').forEach(b => b.disabled = false); return flash('บันทึกไม่สำเร็จ กดใหม่อีกครั้ง (' + res.error + ')'); }
+      await viewSmaRetainers(); flash(okText, true);
+    };
+    const received = async () => {
+      const info = await apiNet('caseInfo', {id: l.caseId});
+      if (!info.ok) return info;
+      const step = (info.steps || []).find(s => s.status === 'รอ' && RET_RE.test(s.name));
+      if (step) { const p = await api('planStep', {id: step.id, decision: 'done'}); if (!p.ok) return p; }
+      return api('labStatus', {id: l.id, status: 'ใส่แล้ว', note: 'คนไข้ได้รับรีเทนเนอร์แล้ว'});
+    };
+    const notYet = async () => {
+      const res = await api('caseLogAdd', {id: l.caseId, kind: 'อัปเดต', text: '[ret:' + l.caseId + '|norecv] คนไข้ยังไม่ได้รับรีเทนเนอร์'});
+      if (res.ok) { try { localStorage.setItem(retAskedKey(), JSON.stringify([...new Set(retAsked().concat(l.id))])); } catch (e) {} }
+      return res;
+    };
+    el.querySelector('[data-ret-no]').onclick = () => run(notYet, 'จดแล้ว · เคสนี้ยังอยู่ในคิว');
+    el.querySelector('[data-ret-yes]').onclick = () => {
+      box.innerHTML = '<button class="btn" type="button" data-ret-ok style="flex:1">ยืนยัน คนไข้ได้รับแล้ว</button><button class="btn ghost" type="button" data-ret-back style="flex:1">ย้อนกลับ</button>';
+      box.querySelector('[data-ret-ok]').onclick = () => run(received, 'บันทึกแล้ว · คนไข้ได้รับรีเทนเนอร์');
+      box.querySelector('[data-ret-back]').onclick = () => viewSmaRetainers();
+    };
+  });
+}
 async function viewSmaRecall() {
   app.innerHTML = '<div class="center">กำลังโหลดกลุ่มรีคอล…</div>';
   const r = await call('caseList',{all:true});
@@ -3582,7 +3632,7 @@ function smaRecordUse(key) {
 }
 
 // v59: role shortcuts and explicit rich-menu destinations.
-function smaPermission(page) {return ({more:'',linelink:'',mytasks:'tasks',recall:'cases',labfit:'lab',labstock:'stock',labphotos:'lab',buyapproval:'buy',teamapproval:'team',newappt:'appt',chat:'',approvals:'',labio:'lab',labin:'lab',labout:'lab',buyin:'cap',sell:'cap'})[page] ?? page;}
+function smaPermission(page) {return ({more:'',linelink:'',mytasks:'tasks',recall:'cases',labfit:'lab',retainer:'lab',labstock:'stock',labphotos:'lab',buyapproval:'buy',teamapproval:'team',newappt:'appt',chat:'',approvals:'',labio:'lab',labin:'lab',labout:'lab',buyin:'cap',sell:'cap'})[page] ?? page;}
 function smaRoleMenu() {
   if(me.role==='owner')return [['checklist','☑','งานค้างของหมอ'],['approvals','✓','อนุมัติ ซื้อของ · ลา'],['daily','▤','เงินรายวัน / รับเงิน'],['lab','▧','แล็บรอหมอตรวจ'],['appt','▦','นัดหมาย'],['chat','✉','รวมแชท']];
   if(smaIsCounter())return [['chat','✉','รวมแชท'],['appt','▦','นัดหมาย'],['labio','▧','รับ-ส่งงานแล็บ'],['buyin','♧','ซื้อของเข้า'],['daily','▤','สรุปยอดรายวัน'],['lab','▧','งานแล็บ']];
@@ -3699,12 +3749,12 @@ function smaSvg(name){
  const paths={house:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01"/>',folder:'<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 17s-5-3-3-5a2 2 0 0 1 3 0 2 2 0 0 1 3 0c2 2-3 5-3 5z"/>',flask:'<path d="M9 3h6M10 3v7L4 19a1.4 1.4 0 0 0 1 2h14a1.4 1.4 0 0 0 1-2l-6-9V3M7 16h10M10 18h.01M14 19h.01"/>',camera:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="4"/>',package:'<path d="m12 3 9 5-9 5-9-5zM3 8v10l9 5 9-5V8M12 13v10M7.5 5.5l9 5"/>',bag:'<path d="M4 7h16l1 14H3zM8 8V6a4 4 0 0 1 8 0v2"/>',chart:'<path d="M3 3v18h18M7 16v-3M12 16V8M17 16V5"/>',users:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M21 21v-2a6 6 0 0 0-4-5"/>',receipt:'<path d="M5 3 7 4l2-1 3 1 3-1 2 1 2-1v18l-2-1-2 1-3-1-3 1-2-1-2 1zM9 8h6M9 12h6M9 16h4"/>',wallet:'<path d="M20 8V5a2 2 0 0 0-2-2L5 6a2 2 0 0 0 0 4h16v11H5a2 2 0 0 1-2-2V8M21 14h-5v4h5"/>',calc:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 10h1M15 10h1M8 14h1M15 14h1M8 18h1M15 18h1"/>',list:'<path d="m3 6 1.5 1.5L7 4M10 6h11M3 12l1.5 1.5L7 10M10 12h11M3 18l1.5 1.5L7 16M10 18h11"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',flower:'<path d="M12 7c-4-8-10-2-5 3-9 0-7 8 0 7-4 7 4 10 5 3 4 7 10 1 5-3 9 0 7-8 0-7 5-5-1-11-5-3z"/><circle cx="12" cy="13" r="2.5"/>',check:'<path d="m5 12 4 4L19 6"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'};
  return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||paths.grid)+'</svg>';
 }
-function smaIconFor(p){return smaSvg(({tasks:'house',checklist:'list',mytasks:'list',appt:'calendar',newappt:'calendar',cases:'folder',lab:'flask',labfit:'calendar',cap:'camera',labphotos:'camera',stock:'package',labstock:'package',buy:'bag',buyapproval:'bag',daily:'chart',team:'users',teamapproval:'check',df:'calc',pay:'receipt',payroll:'wallet',recall:'clock',chat:'chat',approvals:'check',labio:'camera',labin:'flask',labout:'flask',buyin:'bag',sell:'receipt',more:'grid'})[p]||'grid');}
+function smaIconFor(p){return smaSvg(({tasks:'house',checklist:'list',mytasks:'list',appt:'calendar',newappt:'calendar',cases:'folder',lab:'flask',retainer:'check',labfit:'calendar',cap:'camera',labphotos:'camera',stock:'package',labstock:'package',buy:'bag',buyapproval:'bag',daily:'chart',team:'users',teamapproval:'check',df:'calc',pay:'receipt',payroll:'wallet',recall:'clock',chat:'chat',approvals:'check',labio:'camera',labin:'flask',labout:'flask',buyin:'bag',sell:'receipt',more:'grid'})[p]||'grid');}
 function smaBrand(){const h=document.querySelector('header'),title=document.getElementById('title');if(!h||h.dataset.smaBrand)return;h.dataset.smaBrand='1';h.insertAdjacentHTML('afterbegin','<span class="sma-brand-logo">'+smaSvg('flower')+'</span>');title.innerHTML='<span>SMILE ART</span><small>a little care, every day</small>';h.insertAdjacentHTML('beforeend','<span class="sma-avatar" aria-hidden="true">'+esc(me.role==='owner'?'DD':smaIsLab()?'LB':smaIsAssistant()?'AS':'AD')+'</span>');}
 function viewSmaMore(){
  const tile=(p,label,tone)=>'<button type="button" data-sma-page="'+p+'"><span class="sma-symbol '+tone+'">'+smaIconFor(p)+'</span><span>'+label+'</span></button>';
  const section=(name,items)=>{const permitted=items.filter(x=>smaCan(smaPermission(x[0])));return permitted.length?'<section class="sma-more-section"><div class="sma-more-heading"><h3>'+name+'</h3>'+(name==='การเงิน'&&me.role==='owner'?'<span class="sma-owner-tag">เฉพาะหมอ</span>':'')+'</div><div class="sma-menu">'+permitted.map(x=>tile(...x)).join('')+'</div></section>':'';};
- const care=[['checklist','งานค้าง','peach'],['recall','รีคอล 6 เดือน','pink'],['lab','งานแล็บ','blue'],['cap','ถ่ายรูป','mint']];
+ const care=[['checklist','งานค้าง','peach'],['recall','รีคอล 6 เดือน','pink'],['lab','งานแล็บ','blue'],['cap','ถ่ายรูป','mint'],['retainer','รีเทนเนอร์รอส่ง','peach']];
  if(smaIsLab())care.push(['appt','นัดหมาย','peach'],['cases','เคส','blue'],['labphotos','รูปงานแล็บ','pink'],['labfit','วันนัดใส่งาน','mint']);
  app.innerHTML='<div class="sma-subhead"><div><h2>เพิ่มเติม</h2><div class="s">ทุกอย่างของคลินิก อยู่ในมือเดียว</div></div></div>'+section('ดูแลคนไข้',care)+section('จัดการคลินิก',[['stock','สต็อก','blue'],['buy','ซื้อของ','peach'],['team','ทีมงาน','pink'],['daily','สรุปรายวัน','mint']])+section('การเงิน',[['pay','เจ้าหนี้','peach'],['payroll','เงินเดือน','pink'],['df','DF','blue']])+(smaCan('lab')&&!smaIsLab()?'<div class="sma-more-links">'+tile('labfit','วันนัดใส่งาน','mint')+tile('labphotos','รูปงานแล็บ','blue')+'</div>':'');smaBindLinks(app);
 }
