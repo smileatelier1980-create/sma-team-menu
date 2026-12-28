@@ -198,6 +198,9 @@ function pageFromUrl() {
   return p || '';
 }
 let START_PAGE = pageFromUrl();
+// ลิงก์รายเคสจาก LINE: ?page=retainer&case=2612-082&a=yes|no (อ่านครั้งเดียวตอนเปิด)
+let RET_LINK = (() => { const q = new URLSearchParams(location.search), st = new URLSearchParams((q.get('liff.state') || '').replace(/^[^?]*\?/, '')); const g = k => q.get(k) || st.get(k) || '';
+  return {id: (g('case').match(/^\d{4}-\d{3,}$/) || [''])[0], a: g('a')}; })();
 // v49 ลิงก์จากแจ้งเตือนคำขอนัด: ?page=appt&req=RQ261105-01
 function reqFromUrl() {
   const sp = new URLSearchParams(location.search);
@@ -3567,7 +3570,8 @@ async function viewSmaRetainers() {
   const r = await call('labs');
   if (!r.ok) return showError('โหลดรายการรีเทนเนอร์ไม่ได้: ' + r.error);
   const asked = retAsked();
-  const list = (r.labs || []).filter(l => RET_RE.test(l.work) && !/ใส่แล้ว|ยกเลิก/.test(l.status)).sort((a, b) => asked.includes(a.id) - asked.includes(b.id) || String(a.id).localeCompare(String(b.id)));
+  const all = (r.labs || []).filter(l => RET_RE.test(l.work) && !/ใส่แล้ว|ยกเลิก/.test(l.status)).sort((a, b) => asked.includes(a.id) - asked.includes(b.id) || String(a.id).localeCompare(String(b.id)));
+  const one = RET_LINK.id, list = one ? all.filter(l => l.caseId === one) : all;
   const card = l => {
     const name = String(l.caseName || '').replace(/\d{9,}/g, ' ').replace(/\s+/g, ' ').trim() || l.caseId;
     const imp = (String(l.work).match(/พิมพ์ปาก\s*(\d{1,2}\s*[ก-๙.]+\s*\d{2,4})/) || [])[1];
@@ -3578,7 +3582,8 @@ async function viewSmaRetainers() {
       <div class="t" style="margin-top:8px">ส่งรีเทนเนอร์ให้คนไข้แล้วหรือยัง?</div>
       <div data-ret-btns style="display:flex;gap:8px;margin-top:8px"><button class="btn" type="button" data-ret-yes style="flex:1">ส่งให้คนไข้แล้ว</button><button class="btn ghost" type="button" data-ret-no style="flex:1">ยังไม่ได้ส่ง</button></div></div>`;
   };
-  app.innerHTML = '<div id="m"></div><div class="sma-subhead"><div><h2>รีเทนเนอร์รอส่งให้คนไข้</h2><div class="s">' + list.length + ' เคส · ตอบทีละเคส</div></div></div>' + (list.map(card).join('') || '<div class="card center">ไม่มีรีเทนเนอร์ค้างส่ง</div>');
+  app.innerHTML = '<div id="m"></div><div class="sma-subhead"><div><h2>รีเทนเนอร์รอส่งให้คนไข้</h2><div class="s">' + (one ? 'เคส ' + esc(one) : all.length + ' เคส · ตอบทีละเคส') + '</div></div></div>' + (list.map(card).join('') || '<div class="card center">' + (one ? 'เคสนี้ตอบเรียบร้อยแล้ว' : 'ไม่มีรีเทนเนอร์ค้างส่ง') + '</div>') + (one && all.some(l => l.caseId !== one) ? '<button class="btn ghost" type="button" data-ret-all>ดูเคสอื่นที่รอส่ง (' + all.filter(l => l.caseId !== one).length + ')</button>' : '');
+  const more = app.querySelector('[data-ret-all]'); if (more) more.onclick = () => { RET_LINK = {id: '', a: ''}; viewSmaRetainers(); };
   app.querySelectorAll('[data-ret]').forEach(el => {
     const l = list.find(x => x.id === el.dataset.ret), box = el.querySelector('[data-ret-btns]');
     const run = async (fn, okText) => {
@@ -3605,6 +3610,7 @@ async function viewSmaRetainers() {
       box.querySelector('[data-ret-ok]').onclick = () => run(received, 'บันทึกแล้ว · คนไข้ได้รับรีเทนเนอร์');
       box.querySelector('[data-ret-back]').onclick = () => viewSmaRetainers();
     };
+    if (one && RET_LINK.a) { const a = RET_LINK.a; RET_LINK.a = ''; const b = el.querySelector(a === 'yes' ? '[data-ret-yes]' : a === 'no' && !asked.includes(l.id) ? '[data-ret-no]' : 'none'); if (b) b.click(); }
   });
 }
 async function viewSmaRecall() {
