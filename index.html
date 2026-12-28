@@ -3570,7 +3570,8 @@ async function viewSmaRetainers() {
   const r = await call('labs');
   if (!r.ok) return showError('โหลดรายการรีเทนเนอร์ไม่ได้: ' + r.error);
   const asked = retAsked();
-  const all = (r.labs || []).filter(l => RET_RE.test(l.work) && !/ใส่แล้ว|ยกเลิก/.test(l.status)).sort((a, b) => asked.includes(a.id) - asked.includes(b.id) || String(a.id).localeCompare(String(b.id)));
+  const booked = l => String(l.appt || '') >= todayISO(); // มีวันนัดรับแล้ว ไม่ต้องตามจนกว่าจะเลยวันนัด (หมอสั่ง 28 ธ.ค. 69)
+  const all = (r.labs || []).filter(l => RET_RE.test(l.work) && !/ใส่แล้ว|ยกเลิก/.test(l.status)).sort((a, b) => booked(a) - booked(b) || asked.includes(a.id) - asked.includes(b.id) || String(a.id).localeCompare(String(b.id)));
   const one = RET_LINK.id, list = one ? all.filter(l => l.caseId === one) : all;
   const card = l => {
     const name = String(l.caseName || '').replace(/\d{9,}/g, ' ').replace(/\s+/g, ' ').trim() || l.caseId;
@@ -3579,10 +3580,10 @@ async function viewSmaRetainers() {
     const where = l.status === 'รอส่ง' || !lab ? 'ยังไม่ได้ส่งแล็บ' : 'อยู่ที่ ' + lab;
     return `<div class="card" data-ret="${esc(l.id)}"><div class="sma-subhead"><div class="t">${esc(name)}</div>${asked.includes(l.id) ? '<span class="pill">ยังไม่ได้ส่ง · พรุ่งนี้ถามใหม่</span>' : ''}</div>
       <div class="s">เคส ${esc(l.caseId)} · ${esc(l.caseWork)}</div><div class="s">${esc(where)}${imp ? ' · พิมพ์ปาก ' + esc(imp) : ''}</div>
-      <div class="t" style="margin-top:8px">ส่งรีเทนเนอร์ให้คนไข้แล้วหรือยัง?</div>
-      <div data-ret-btns style="display:flex;gap:8px;margin-top:8px"><button class="btn" type="button" data-ret-yes style="flex:1">ส่งให้คนไข้แล้ว</button><button class="btn ghost" type="button" data-ret-no style="flex:1">ยังไม่ได้ส่ง</button></div></div>`;
+      <div class="t" style="margin-top:8px">${booked(l) ? 'นัดรับแล้ว ' + esc(l.appt) + ' · ยังไม่ต้องตาม' : 'ส่งรีเทนเนอร์ให้คนไข้แล้วหรือยัง?'}</div>
+      <div data-ret-btns style="display:flex;gap:8px;margin-top:8px"><button class="btn" type="button" data-ret-yes style="flex:1">ส่งให้คนไข้แล้ว</button>${booked(l) ? '' : '<button class="btn ghost" type="button" data-ret-no style="flex:1">ยังไม่ได้ส่ง</button>'}</div></div>`;
   };
-  app.innerHTML = '<div id="m"></div><div class="sma-subhead"><div><h2>รีเทนเนอร์รอส่งให้คนไข้</h2><div class="s">' + (one ? 'เคส ' + esc(one) : all.length + ' เคส · ตอบทีละเคส') + '</div></div></div>' + (list.map(card).join('') || '<div class="card center">' + (one ? 'เคสนี้ตอบเรียบร้อยแล้ว' : 'ไม่มีรีเทนเนอร์ค้างส่ง') + '</div>') + (one && all.some(l => l.caseId !== one) ? '<button class="btn ghost" type="button" data-ret-all>ดูเคสอื่นที่รอส่ง (' + all.filter(l => l.caseId !== one).length + ')</button>' : '');
+  app.innerHTML = '<div id="m"></div><div class="sma-subhead"><div><h2>รีเทนเนอร์รอส่งให้คนไข้</h2><div class="s">' + (one ? 'เคส ' + esc(one) : all.filter(l => !booked(l)).length + ' เคส · ตอบทีละเคส') + '</div></div></div>' + (list.map(card).join('') || '<div class="card center">' + (one ? 'เคสนี้ตอบเรียบร้อยแล้ว' : 'ไม่มีรีเทนเนอร์ค้างส่ง') + '</div>') + (one && all.some(l => l.caseId !== one) ? '<button class="btn ghost" type="button" data-ret-all>ดูเคสอื่นที่รอส่ง (' + all.filter(l => l.caseId !== one).length + ')</button>' : '');
   const more = app.querySelector('[data-ret-all]'); if (more) more.onclick = () => { RET_LINK = {id: '', a: ''}; viewSmaRetainers(); };
   app.querySelectorAll('[data-ret]').forEach(el => {
     const l = list.find(x => x.id === el.dataset.ret), box = el.querySelector('[data-ret-btns]');
@@ -3604,7 +3605,7 @@ async function viewSmaRetainers() {
       if (res.ok) { try { localStorage.setItem(retAskedKey(), JSON.stringify([...new Set(retAsked().concat(l.id))])); } catch (e) {} }
       return res;
     };
-    el.querySelector('[data-ret-no]').onclick = () => run(notYet, 'จดแล้ว · เคสนี้ยังอยู่ในคิว');
+    const no = el.querySelector('[data-ret-no]'); if (no) no.onclick = () => run(notYet, 'จดแล้ว · เคสนี้ยังอยู่ในคิว');
     el.querySelector('[data-ret-yes]').onclick = () => {
       box.innerHTML = '<button class="btn" type="button" data-ret-ok style="flex:1">ยืนยัน คนไข้ได้รับแล้ว</button><button class="btn ghost" type="button" data-ret-back style="flex:1">ย้อนกลับ</button>';
       box.querySelector('[data-ret-ok]').onclick = () => run(received, 'บันทึกแล้ว · คนไข้ได้รับรีเทนเนอร์');
