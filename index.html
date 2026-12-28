@@ -3617,7 +3617,9 @@ async function viewSmaRetainers() {
 // ถามงานแล็บค้างทีละงานจาก LINE (หมอสั่ง 28 ธ.ค. 69): ?page=labask&id=LB... เปิดแล้วเจองานนั้นกับปุ่มตอบทันที
 // คำถามมาจากสถานะงานตอนเปิด · ตอบ "แล้ว" ใช้คำสั่งเดิมของหน้างานแล็บ · ตอบ "ยัง" จดใน CaseLog
 // q=... = คำถามที่จดคำตอบอย่างเดียว ไม่เปลี่ยนสถานะงานแล็บ
-const LAB_ASK = {appt: {t: 'นัดคนไข้มาใส่แล้วหรือยัง?', yes: 'นัดแล้ว', no: 'ยังไม่ได้นัด'}, aligner: {t: 'aligner มาถึงคลินิกแล้วหรือยัง?', yes: 'มาแล้ว', no: 'ยังไม่มา'}, here: {t: 'งานอยู่ที่คลินิก พร้อมใส่แล้วไหม?', yes: 'พร้อมแล้ว', no: 'ยังไม่มีงาน'}};
+const LAB_ASK = {appt: {t: 'นัดคนไข้มาใส่แล้วหรือยัง?', yes: 'นัดแล้ว', no: 'ยังไม่ได้นัด'}, aligner: {t: 'aligner มาถึงคลินิกแล้วหรือยัง?', yes: 'มาแล้ว', no: 'ยังไม่มา'}, here: {t: 'งานอยู่ที่คลินิก พร้อมใส่แล้วไหม?', yes: 'พร้อมแล้ว', no: 'ยังไม่มีงาน'},
+  upper: {t: 'ให้รีเทนเนอร์บนกับคนไข้ไปแล้วหรือยัง?', yes: 'ให้ไปแล้ว', no: 'ยังไม่ได้ให้'},
+  scan: {t: 'พิมพ์ปากหรือสแกนฟันล่างหลังใส่วีเนียร์แล้วหรือยัง?', yes: 'ทำแล้ว ส่ง Hexa', no: 'ยังไม่ได้พิมพ์/สแกน', more: {other: 'ทำแล้ว ส่งแล็บอื่น', unsent: 'ทำแล้ว ยังไม่ได้ส่งแล็บ'}}};
 async function viewSmaLabAsk() {
   const id = RET_LINK.lab, end = t => { app.innerHTML = '<div id="m"></div><div class="card center">' + t + '</div>'; };
   if (!id) return smaGo('lab');
@@ -3651,7 +3653,12 @@ async function viewSmaLabAsk() {
   };
   const note = (tag, ans) => api('caseLogAdd', {id: l.caseId, kind: 'อัปเดต', text: '[lab:' + id + '|' + tag + '] ' + q.t + ' ' + ans});
   const ask = () => { box.innerHTML = '';
-    if (only) { btn(q.yes, false, () => run(() => note(only + '-yes', q.yes), 'จดแล้วว่า' + q.yes + ' ขอบคุณค่ะ')); btn(q.no, true, () => run(() => note(only + '-no', q.no), 'จดแล้วว่า' + q.no + ' ขอบคุณค่ะ')); return; }
+    if (only) {
+      const opts = [['yes', q.yes], ...Object.entries(q.more || {}), ['no', q.no]];
+      if (opts.length > 2) box.style.flexDirection = 'column';
+      opts.forEach(([k, t]) => btn(t, k === 'no', () => run(() => note(only + '-' + k, t), 'จดแล้วว่า' + t + ' ขอบคุณค่ะ')));
+      return;
+    }
     btn(q.yes, false, () => { if (!direct) { openLabId = id; return smaGo('lab'); } box.innerHTML = ''; btn('ยืนยัน ' + q.yes, false, () => run(yes, 'บันทึกแล้ว ขอบคุณค่ะ')); btn('ย้อนกลับ', true, ask); });
     btn(q.no, true, () => run(() => note('notyet', q.no), 'จดแล้วว่า' + q.no + ' ขอบคุณค่ะ')); };
   ask();
