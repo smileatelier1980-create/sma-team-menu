@@ -554,6 +554,10 @@ function stockCatOf(i) {
 const IMPLANT_PATH = ['งานศัลยกรรม', 'วัสดุ', 'รากเทียม'];
 const NEO_PATH = [...IMPLANT_PATH, 'Neobiotech'].join(SEP);
 const NEO_LEVELS = [['bone', 'Bone Level (IS)'], ['tissue', 'Tissue Level (IT-III)'], ['other', 'อะไหล่ที่ไม่ระบุรุ่น']];
+// อะไหล่ 5 ชนิดอยู่ระดับเดียวกันใต้ Neobiotech (หมอสั่ง 29 ธ.ค. 2026) · ดูจากท้ายเส้นทางในชีต
+const NEO_TYPES = ['Kerator', 'Multi Unit Abutment', 'Stock Abutment', 'Healing Abutment', 'Cover Screw'];
+const NEO_MENU = [...NEO_LEVELS.slice(0, 2), ...NEO_TYPES.map(t => [t, t]), NEO_LEVELS[2]];
+const neoGroup = i => { const g = String(i.path || '').slice(NEO_PATH.length + SEP.length); return NEO_TYPES.includes(g) ? g : neoLevel(i); };
 let stockLvl = '';
 function neoLevel(i) {
   const n = String(i['ชื่อสินค้า'] || ''), codes = (n.match(/\(([^)]*)\)/g) || []).map(x => x.slice(1));
@@ -629,19 +633,19 @@ function renderStock(q) {
       <div id="addBox"></div>`;
     const isNeo = cur === NEO_PATH && !stockSel;
     if (!isNeo) stockLvl = '';
-    const lvlName = (NEO_LEVELS.find(x => x[0] === stockLvl) || [])[1];
+    const lvlName = (NEO_MENU.find(x => x[0] === stockLvl) || [])[1];
     if (lvlName) crumbs = crumbs.replace('<button type="button" id="plus"', `<button type="button" aria-pressed="true">${esc(lvlName)}</button><button type="button" id="plus"`);
     const selBtn = here.length > 1 || stockSel ? `<div style="display:flex;justify-content:flex-end;margin:6px 0"><button type="button" class="btn ghost small" id="selMode">${stockSel ? 'เลิกเลือก' : '☑ เลือกหลายรายการ (ย้ายกลุ่ม)'}</button></div>` : '';
     body = (kidList.length && !stockSel ? `<div class="list">${kidList.map(tile).join('')}</div>` : '') + (here.length ? selBtn + `<div class="list">${here.map(row).join('')}</div>` : '')
       + (!kidList.length && !here.length ? '<div class="card s">ยังไม่มีของในกลุ่มนี้ · กด ＋ เพื่อเพิ่ม</div>' : '');
     if (isNeo && lvlName) {
       const subs = {};
-      under(cur).filter(i => neoLevel(i) === stockLvl).forEach(i => { const g = i.path.slice(cur.length + SEP.length) || 'ทั่วไป'; (subs[g] = subs[g] || []).push(i); });
-      const names = Object.keys(subs).sort((a, b) => (b === 'รากเทียม') - (a === 'รากเทียม') || a.localeCompare(b, 'th'));
+      under(cur).filter(i => neoGroup(i) === stockLvl).forEach(i => { const g = NEO_TYPES.includes(stockLvl) ? {bone: 'Bone Level (IS)', tissue: 'Tissue Level (IT-III)', other: 'ไม่ระบุรุ่น'}[neoLevel(i)] : i.path.slice(cur.length + SEP.length) || 'ทั่วไป'; (subs[g] = subs[g] || []).push(i); });
+      const names = Object.keys(subs).sort((a, b) => (b === 'รากเทียม') - (a === 'รากเทียม') || (a === 'ไม่ระบุรุ่น') - (b === 'ไม่ระบุรุ่น') || a.localeCompare(b, 'th'));
       body = names.map(g => `<div class="t" style="margin-top:10px">${esc(g)} (${subs[g].length})</div><div class="list">${subs[g].map(row).join('')}</div>`).join('') || '<div class="card s">ยังไม่มีของรุ่นนี้</div>';
     } else if (isNeo) {
-      body = `<div class="list">${NEO_LEVELS.map(([k, t]) => { const list = under(cur).filter(i => neoLevel(i) === k), low = list.filter(i => stockState(i).low).length, exp = list.filter(i => stockState(i).expSoon).length;
-        return k === 'other' && !list.length ? '' : `<div class="row" data-lvl="${k}" style="cursor:pointer"><div class="grow"><div class="t">${esc(t)}</div><div class="s">${list.length} รายการ${low ? ` · <span class="warn">ใกล้หมด ${low}</span>` : ''}${exp ? ` · <span class="bad">ใกล้หมดอายุ ${exp}</span>` : ''}</div></div><span class="s" style="padding:0 6px">›</span></div>`; }).join('')}</div>
+      body = `<div class="list">${NEO_MENU.map(([k, t]) => { const list = under(cur).filter(i => neoGroup(i) === k), low = list.filter(i => stockState(i).low).length, exp = list.filter(i => stockState(i).expSoon).length;
+        return k === 'other' && !list.length ? '' : `<div class="row" data-lvl="${esc(k)}" style="cursor:pointer"><div class="grow"><div class="t">${esc(t)}</div><div class="s">${list.length} รายการ${low ? ` · <span class="warn">ใกล้หมด ${low}</span>` : ''}${exp ? ` · <span class="bad">ใกล้หมดอายุ ${exp}</span>` : ''}</div></div><span class="s" style="padding:0 6px">›</span></div>`; }).join('')}</div>
         <details style="margin-top:10px"><summary class="s" style="cursor:pointer">จัดการกลุ่มย่อยเดิม</summary>${body}</details>`;
     }
   }
