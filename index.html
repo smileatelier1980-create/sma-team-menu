@@ -224,7 +224,8 @@ async function start() {
       // เคยเข้าแล้ว: เปิดเมนูทันที แล้วตรวจสิทธิ์ตามหลัง
       me = saved; enter();
       api('me').then(r => {
-        if (r.ok) { me = r.staff; try { localStorage.setItem(meKey, JSON.stringify(r.staff)); } catch (e) {} return; }
+        if (r.ok) { const changed = String(r.staff.tabs || '') !== String(saved.tabs || ''); me = r.staff; try { localStorage.setItem(meKey, JSON.stringify(r.staff)); } catch (e) { return; }
+          if (changed) { memClear(); location.reload(); } return; }   // สิทธิ์เปลี่ยน → ล้างข้อมูลที่จำไว้ แล้วเปิดใหม่ตามสิทธิ์ใหม่
         try { localStorage.removeItem(meKey); } catch (e) {}
         location.reload();
       }).catch(() => {});
@@ -284,7 +285,29 @@ function waiting() {
   app.innerHTML = `<div class="card center"><div class="t" style="color:var(--ink)">ส่งลงทะเบียนแล้ว</div><p>รอเจ้าของคลินิกอนุมัติ อนุมัติแล้วกดเมนูใหม่อีกครั้ง</p></div>`;
 }
 
+// พาร์ตไทม์ลงเวลาอย่างเดียว (หมอสั่ง 30 ธ.ค. 69): หน้าเดียว มีแค่ปุ่มเข้า/ออกงาน · หลังบ้านกันสิทธิ์อีกชั้น (staffTabs = ['clock'])
+const clockOnly = () => !!me && !!me.tabs && me.tabs[0] === 'clock';
+async function viewClock(note) {
+  app.innerHTML = '<div class="center">กำลังโหลด…</div>';
+  const t = await apiNet('today').catch(e => ({ok: false, error: e.message}));
+  if (!t.ok) return showError('โหลดข้อมูลไม่ได้: ' + t.error);
+  const rec = t.record, big = 'width:100%;min-height:72px;font-size:20px';
+  app.innerHTML = `<div id="m">${note ? `<div class="msg ok" role="status">${esc(note)}</div>` : ''}</div><div class="card"><div class="t">สวัสดี ${esc(me.nickname)}</div>
+    <div class="s" style="margin:4px 0 14px">${new Date().toLocaleDateString('th-TH', {weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Bangkok'})} · ต้องอยู่ที่คลินิกตอนกด</div>
+    ${rec ? `<div class="row" style="margin-bottom:12px"><div class="grow"><div class="t">เข้างาน ${esc(rec.in)}${rec.out ? ' · ออกงาน ' + esc(rec.out) : ''}</div><div class="s">${rec.out ? 'ลงเวลาวันนี้ครบแล้ว' : 'ก่อนกลับอย่าลืมกดออกงาน'}</div></div></div>` : ''}
+    ${rec && rec.out ? '' : `<button class="btn" id="clockGo" type="button" style="${big}">${rec ? 'ออกงาน' : 'เข้างาน'}</button>`}</div>`;
+  const b = document.getElementById('clockGo'); if (!b) return;
+  b.onclick = async () => {
+    const label = b.textContent; b.disabled = true; b.textContent = 'กำลังหาตำแหน่ง…';
+    let err;
+    try { const pos = await getPosition(); b.textContent = 'กำลังบันทึก…'; const r = await api(rec ? 'clockOut' : 'clockIn', pos);
+      if (r.ok) return viewClock((rec ? 'ออกงาน ' : 'เข้างาน ') + r.time + ' บันทึกแล้ว'); err = errText(r); } catch (e) { err = e.message; }
+    b.disabled = false; b.textContent = label; document.getElementById('m').innerHTML = `<div class="msg err" role="alert">${esc(err)}</div>`;
+  };
+}
+
 function enter() {
+  if (clockOnly()) { memClear(); who.textContent = me.nickname; tabs.hidden = true; START_PAGE = ''; window.onhashchange = null; viewClock(); return; }
   who.textContent = `${me.nickname} · ${me.position}`;
   tabs.hidden = false;
   tabs.querySelectorAll('[data-owner]').forEach(b => b.hidden = me.role !== 'owner');
